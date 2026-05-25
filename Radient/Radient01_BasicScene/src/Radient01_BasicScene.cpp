@@ -1,0 +1,227 @@
+/*
+ *  Copyright 2026 Diligent Graphics LLC
+ *
+ *  Licensed under the Apache License, Version 2.0 (the "License");
+ *  you may not use this file except in compliance with the License.
+ *  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *  Unless required by applicable law or agreed to in writing, software
+ *  distributed under the License is distributed on an "AS IS" BASIS,
+ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  See the License for the specific language governing permissions and
+ *  limitations under the License.
+ *
+ *  In no event and under no legal theory, whether in tort (including negligence),
+ *  contract, or otherwise, unless required by applicable law (such as deliberate
+ *  and grossly negligent acts) or agreed to in writing, shall any Contributor be
+ *  liable for any damages, including any direct, indirect, special, incidental,
+ *  or consequential damages of any character arising as a result of this License or
+ *  out of the use or inability to use the software (including but not limited to damages
+ *  for loss of goodwill, work stoppage, computer failure or malfunction, or any and
+ *  all other commercial damages or losses), even if such Contributor has been advised
+ *  of the possibility of such damages.
+ */
+
+#include "Radient01_BasicScene.hpp"
+
+#include "Errors.hpp"
+
+namespace Diligent
+{
+
+namespace
+{
+
+RadientTransform MakeBoxTransform(double Time)
+{
+    static constexpr Float32 RotationSpeed = 0.75f;
+
+    RadientTransform Transform{};
+    Transform.Rotation = MakeYRotation(static_cast<Float32>(Time) * RotationSpeed);
+    return Transform;
+}
+
+void CheckRadientStatus(RADIENT_STATUS Status, const char* Operation)
+{
+    CHECK_ERR(RADIENT_SUCCEEDED(Status),
+              Operation, " failed with Radient status ", static_cast<Int32>(Status));
+}
+
+} // namespace
+
+SampleBase* CreateSample()
+{
+    return new Radient01_BasicScene();
+}
+
+void Radient01_BasicScene::Initialize(const SampleInitInfo& InitInfo)
+{
+    SampleBase::Initialize(InitInfo);
+
+    CreateRadientObjects();
+    LoadScene();
+}
+
+// Render a frame
+void Radient01_BasicScene::Render()
+{
+    // Clear the back buffer
+    const float ClearColor[] = {0.350f, 0.350f, 0.350f, 1.0f};
+    // Let the engine perform required state transitions
+    ITextureView* pRTV = m_pSwapChain->GetCurrentBackBufferRTV();
+    ITextureView* pDSV = m_pSwapChain->GetDepthBufferDSV();
+    m_pImmediateContext->ClearRenderTarget(pRTV, ClearColor, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+    m_pImmediateContext->ClearDepthStencil(pDSV, CLEAR_DEPTH_FLAG, 1.f, 0, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+
+    CreateFrameRenderTarget();
+
+    RadientRenderAttribs RenderAttribs{};
+    RenderAttribs.pScene         = m_pScene;
+    RenderAttribs.Camera         = m_CameraEntity;
+    RenderAttribs.pRenderTarget  = m_pRenderTarget;
+    RenderAttribs.pDeviceContext = m_pImmediateContext;
+    RenderAttribs.Time           = m_CurrTime;
+    RenderAttribs.DeltaTime      = m_ElapsedTime;
+
+    CheckRadientStatus(m_pRenderer->Render(RenderAttribs), "IRadientRenderer::Render");
+}
+
+void Radient01_BasicScene::Update(double CurrTime, double ElapsedTime, bool DoUpdateUI)
+{
+    SampleBase::Update(CurrTime, ElapsedTime, DoUpdateUI);
+
+    m_CurrTime    = CurrTime;
+    m_ElapsedTime = ElapsedTime;
+
+    UpdateRadient();
+}
+
+void Radient01_BasicScene::UpdateRadient()
+{
+    CheckRadientStatus(m_pSceneImporter->ProcessPendingImports(),
+                       "IRadientSceneImporter::ProcessPendingImports");
+
+    if (m_BoxRoot != InvalidRadientEntityID)
+    {
+        CheckRadientStatus(m_pSceneWriter->SetLocalTransform(m_BoxRoot, MakeBoxTransform(m_CurrTime)),
+                           "IRadientSceneWriter::SetLocalTransform(Box)");
+        CheckRadientStatus(m_pSceneWriter->CommitChanges(), "IRadientSceneWriter::CommitChanges");
+    }
+}
+
+void Radient01_BasicScene::ReleaseSwapChainBuffers()
+{
+    m_pRenderTarget.Release();
+}
+
+void Radient01_BasicScene::CreateRadientObjects()
+{
+    RadientEngineCreateInfo EngineCI{};
+    EngineCI.Backend.Desc.Name         = "Radient local backend";
+    EngineCI.Backend.Desc.Type         = RADIENT_BACKEND_TYPE_LOCAL;
+    EngineCI.Backend.pDevice           = m_pDevice;
+    EngineCI.Backend.pImmediateContext = m_pImmediateContext;
+    EngineCI.Backend.pSwapChain        = m_pSwapChain;
+    EngineCI.Assets.Desc.Name          = "Radient tutorial assets";
+
+    CheckRadientStatus(CreateRadientEngine(EngineCI, &m_pRadientEngine), "CreateRadientEngine");
+
+    RadientSceneDesc SceneDesc{};
+    SceneDesc.Name = "Radient basic scene";
+    CheckRadientStatus(m_pRadientEngine->CreateScene(SceneDesc, &m_pScene), "IRadientEngine::CreateScene");
+    CheckRadientStatus(m_pRadientEngine->CreateSceneWriter(m_pScene, &m_pSceneWriter),
+                       "IRadientEngine::CreateSceneWriter");
+    CheckRadientStatus(m_pRadientEngine->CreateSceneImporter(m_pSceneWriter, &m_pSceneImporter),
+                       "IRadientEngine::CreateSceneImporter");
+
+    RadientRendererDesc RendererDesc{};
+    RendererDesc.Name = "Radient basic scene renderer";
+    CheckRadientStatus(m_pRadientEngine->CreateRenderer(RendererDesc, &m_pRenderer), "IRadientEngine::CreateRenderer");
+}
+
+void Radient01_BasicScene::LoadScene()
+{
+    RadientEntityDesc CameraDesc{};
+    CameraDesc.Name               = "Main Camera";
+    CameraDesc.Transform.Position = {0.f, 0.f, 5.f};
+    CheckRadientStatus(m_pSceneWriter->CreateEntity(CameraDesc, m_CameraEntity),
+                       "IRadientSceneWriter::CreateEntity(Camera)");
+
+    RadientCameraComponent Camera{};
+    Camera.FocalLength = 3.5f;
+    CheckRadientStatus(m_pSceneWriter->SetCamera(m_CameraEntity, Camera), "IRadientSceneWriter::SetCamera");
+
+    RadientEntityID   KeyLightEntity = InvalidRadientEntityID;
+    RadientEntityDesc KeyLightDesc{};
+    KeyLightDesc.Name               = "Key Directional Light";
+    KeyLightDesc.Transform.Rotation = MakeXRotation(-0.65f);
+    CheckRadientStatus(m_pSceneWriter->CreateEntity(KeyLightDesc, KeyLightEntity),
+                       "IRadientSceneWriter::CreateEntity(KeyLight)");
+
+    RadientLightComponent KeyLight{};
+    KeyLight.Type      = RADIENT_LIGHT_TYPE_DIRECTIONAL;
+    KeyLight.Color     = {1.f, 0.95f, 0.85f};
+    KeyLight.Intensity = 2.5f;
+    CheckRadientStatus(m_pSceneWriter->SetLight(KeyLightEntity, KeyLight),
+                       "IRadientSceneWriter::SetLight(KeyLight)");
+
+    RadientEntityID   FillDirectionalLightEntity = InvalidRadientEntityID;
+    RadientEntityDesc FillDirectionalLightDesc{};
+    FillDirectionalLightDesc.Name               = "Cool Fill Directional Light";
+    FillDirectionalLightDesc.Transform.Rotation = MakeYRotation(-2.2f);
+    CheckRadientStatus(m_pSceneWriter->CreateEntity(FillDirectionalLightDesc, FillDirectionalLightEntity),
+                       "IRadientSceneWriter::CreateEntity(FillDirectionalLight)");
+
+    RadientLightComponent FillDirectionalLight{};
+    FillDirectionalLight.Type      = RADIENT_LIGHT_TYPE_DIRECTIONAL;
+    FillDirectionalLight.Color     = {0.45f, 0.6f, 1.f};
+    FillDirectionalLight.Intensity = 0.8f;
+    CheckRadientStatus(m_pSceneWriter->SetLight(FillDirectionalLightEntity, FillDirectionalLight),
+                       "IRadientSceneWriter::SetLight(FillDirectionalLight)");
+
+    RadientEntityID   RimDirectionalLightEntity = InvalidRadientEntityID;
+    RadientEntityDesc RimDirectionalLightDesc{};
+    RimDirectionalLightDesc.Name               = "Warm Rim Directional Light";
+    RimDirectionalLightDesc.Transform.Rotation = MakeYRotation(2.4f);
+    CheckRadientStatus(m_pSceneWriter->CreateEntity(RimDirectionalLightDesc, RimDirectionalLightEntity),
+                       "IRadientSceneWriter::CreateEntity(RimDirectionalLight)");
+
+    RadientLightComponent RimDirectionalLight{};
+    RimDirectionalLight.Type      = RADIENT_LIGHT_TYPE_DIRECTIONAL;
+    RimDirectionalLight.Color     = {1.f, 0.45f, 0.25f};
+    RimDirectionalLight.Intensity = 1.1f;
+    CheckRadientStatus(m_pSceneWriter->SetLight(RimDirectionalLightEntity, RimDirectionalLight),
+                       "IRadientSceneWriter::SetLight(RimDirectionalLight)");
+
+    RadientGLTFLoadInfo LoadInfo{};
+    LoadInfo.URI = "Box/BoxTextured.gltf";
+
+    RadientGLTFInstantiateInfo InstantiateInfo{};
+    InstantiateInfo.Name          = "Textured Box";
+    InstantiateInfo.RootTransform = MakeBoxTransform(0.0);
+
+    CheckRadientStatus(m_pSceneImporter->ImportGLTF(LoadInfo, InstantiateInfo, m_BoxModel, m_BoxRoot),
+                       "IRadientSceneImporter::ImportGLTF");
+
+    CheckRadientStatus(m_pSceneWriter->CommitChanges(), "IRadientSceneWriter::CommitChanges");
+}
+
+void Radient01_BasicScene::CreateFrameRenderTarget()
+{
+    const SwapChainDesc& SCDesc = m_pSwapChain->GetDesc();
+
+    RadientRenderTargetDesc TargetDesc{};
+    TargetDesc.Name       = "Main swap chain target";
+    TargetDesc.Size       = {SCDesc.Width, SCDesc.Height};
+    TargetDesc.pSwapChain = m_pSwapChain;
+    TargetDesc.pColorRTV  = m_pSwapChain->GetCurrentBackBufferRTV();
+    TargetDesc.pDepthDSV  = m_pSwapChain->GetDepthBufferDSV();
+
+    m_pRenderTarget.Release();
+    CheckRadientStatus(m_pRenderer->CreateRenderTarget(TargetDesc, &m_pRenderTarget),
+                       "IRadientRenderer::CreateRenderTarget");
+}
+
+} // namespace Diligent

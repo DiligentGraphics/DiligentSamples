@@ -199,6 +199,10 @@ if(NOT ${DILIGENT_BUILD_SAMPLE_BASE_ONLY} AND TARGET Diligent-SampleBase)
     add_subdirectory(Tutorials)
 endif()
 
+if(TARGET Radient)
+    add_subdirectory(Radient)
+endif()
+
 if(PLATFORM_ANDROID)
     add_subdirectory(Android/HelloAR)
 endif()
