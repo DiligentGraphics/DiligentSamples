@@ -39,6 +39,7 @@ public:
 
     virtual void Render() override final;
     virtual void Update(double CurrTime, double ElapsedTime, bool DoUpdateUI) override final;
+    virtual void UpdateUI() override final;
 
     virtual void ReleaseSwapChainBuffers() override final;
 
@@ -47,6 +48,7 @@ public:
 private:
     void CreateRadientObjects();
     void LoadScene();
+    void LoadGLTFModel(const Char* URI);
     void UpdateRadient();
     void CreateFrameRenderTarget();
 

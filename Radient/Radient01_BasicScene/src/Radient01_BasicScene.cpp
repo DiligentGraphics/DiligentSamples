@@ -27,6 +27,10 @@
 #include "Radient01_BasicScene.hpp"
 
 #include "Errors.hpp"
+#include "FileSystem.hpp"
+#include "imgui.h"
+
+#include <string>
 
 namespace Diligent
 {
@@ -96,6 +100,27 @@ void Radient01_BasicScene::Update(double CurrTime, double ElapsedTime, bool DoUp
     m_ElapsedTime = ElapsedTime;
 
     UpdateRadient();
+}
+
+void Radient01_BasicScene::UpdateUI()
+{
+#if FILE_DIALOG_SUPPORTED
+    ImGui::SetNextWindowPos(ImVec2{10, 10}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        if (ImGui::Button("Load GLTF"))
+        {
+            FileDialogAttribs OpenDialogAttribs{FILE_DIALOG_TYPE_OPEN};
+            OpenDialogAttribs.Title  = "Select GLTF file";
+            OpenDialogAttribs.Filter = "glTF files\0*.gltf;*.glb\0";
+
+            const std::string FileName = FileSystem::FileDialog(OpenDialogAttribs);
+            if (!FileName.empty())
+                LoadGLTFModel(FileName.c_str());
+        }
+    }
+    ImGui::End();
+#endif
 }
 
 void Radient01_BasicScene::UpdateRadient()
@@ -198,14 +223,33 @@ void Radient01_BasicScene::LoadScene()
     RadientGLTFLoadInfo LoadInfo{};
     LoadInfo.URI = "Box/BoxTextured.gltf";
 
-    RadientGLTFInstantiateInfo InstantiateInfo{};
-    InstantiateInfo.Name          = "Textured Box";
-    InstantiateInfo.RootTransform = MakeBoxTransform(0.0);
-
-    CheckRadientStatus(m_pSceneImporter->ImportGLTF(LoadInfo, InstantiateInfo, m_BoxModel, m_BoxRoot),
-                       "IRadientSceneImporter::ImportGLTF");
+    LoadGLTFModel(LoadInfo.URI);
 
     CheckRadientStatus(m_pSceneWriter->CommitChanges(), "IRadientSceneWriter::CommitChanges");
+}
+
+void Radient01_BasicScene::LoadGLTFModel(const Char* URI)
+{
+    if (URI == nullptr || *URI == '\0')
+        return;
+
+    RadientGLTFLoadInfo LoadInfo{};
+    LoadInfo.URI = URI;
+
+    RadientGLTFInstantiateInfo InstantiateInfo{};
+    InstantiateInfo.Name          = "Radient GLTF Model";
+    InstantiateInfo.RootTransform = MakeBoxTransform(m_CurrTime);
+
+    RadientAssetReference Model;
+    RadientEntityID       Root = InvalidRadientEntityID;
+    CheckRadientStatus(m_pSceneImporter->ImportGLTF(LoadInfo, InstantiateInfo, Model, Root),
+                       "IRadientSceneImporter::ImportGLTF");
+
+    if (m_BoxRoot != InvalidRadientEntityID)
+        CheckRadientStatus(m_pSceneWriter->DestroyEntity(m_BoxRoot), "IRadientSceneWriter::DestroyEntity");
+
+    m_BoxModel = Model;
+    m_BoxRoot  = Root;
 }
 
 void Radient01_BasicScene::CreateFrameRenderTarget()
