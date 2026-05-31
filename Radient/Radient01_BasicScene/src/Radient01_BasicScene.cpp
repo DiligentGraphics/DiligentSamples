@@ -82,9 +82,7 @@ void Radient01_BasicScene::Render()
     CreateFrameRenderTarget();
 
     RadientRenderAttribs RenderAttribs{};
-    RenderAttribs.pScene         = m_pScene;
-    RenderAttribs.Camera         = m_CameraEntity;
-    RenderAttribs.pRenderTarget  = m_pRenderTarget;
+    RenderAttribs.pView          = m_pView;
     RenderAttribs.pDeviceContext = m_pImmediateContext;
     RenderAttribs.Time           = m_CurrTime;
     RenderAttribs.DeltaTime      = m_ElapsedTime;
@@ -138,6 +136,9 @@ void Radient01_BasicScene::UpdateRadient()
 
 void Radient01_BasicScene::ReleaseSwapChainBuffers()
 {
+    if (m_pView != nullptr)
+        CheckRadientStatus(m_pView->SetRenderTarget(nullptr), "IRadientView::SetRenderTarget");
+
     m_pRenderTarget.Release();
 }
 
@@ -164,6 +165,11 @@ void Radient01_BasicScene::CreateRadientObjects()
     RadientRendererDesc RendererDesc{};
     RendererDesc.Name = "Radient basic scene renderer";
     CheckRadientStatus(m_pRadientEngine->CreateRenderer(RendererDesc, &m_pRenderer), "IRadientEngine::CreateRenderer");
+
+    RadientViewDesc ViewDesc{};
+    ViewDesc.Name   = "Radient basic scene view";
+    ViewDesc.pScene = m_pScene;
+    CheckRadientStatus(m_pRenderer->CreateView(ViewDesc, &m_pView), "IRadientRenderer::CreateView");
 }
 
 void Radient01_BasicScene::LoadScene()
@@ -177,6 +183,7 @@ void Radient01_BasicScene::LoadScene()
     RadientCameraComponent Camera{};
     Camera.FocalLength = 3.5f;
     CheckRadientStatus(m_pSceneWriter->SetCamera(m_CameraEntity, Camera), "IRadientSceneWriter::SetCamera");
+    CheckRadientStatus(m_pView->SetCamera(m_CameraEntity), "IRadientView::SetCamera");
 
     RadientEntityID   KeyLightEntity = InvalidRadientEntityID;
     RadientEntityDesc KeyLightDesc{};
@@ -266,6 +273,7 @@ void Radient01_BasicScene::CreateFrameRenderTarget()
     m_pRenderTarget.Release();
     CheckRadientStatus(m_pRenderer->CreateRenderTarget(TargetDesc, &m_pRenderTarget),
                        "IRadientRenderer::CreateRenderTarget");
+    CheckRadientStatus(m_pView->SetRenderTarget(m_pRenderTarget), "IRadientView::SetRenderTarget");
 }
 
 } // namespace Diligent

@@ -58,6 +58,7 @@ private:
     RefCntAutoPtr<IRadientSceneImporter> m_pSceneImporter;
     RefCntAutoPtr<IRadientRenderer>      m_pRenderer;
     RefCntAutoPtr<IRadientRenderTarget>  m_pRenderTarget;
+    RefCntAutoPtr<IRadientView>          m_pView;
 
     RadientEntityID       m_CameraEntity = InvalidRadientEntityID;
     RadientEntityID       m_BoxRoot      = InvalidRadientEntityID;
