@@ -27,6 +27,7 @@
 #pragma once
 
 #include "SampleBase.hpp"
+#include "TrackballCamera.hpp"
 #include "Radient.h"
 
 namespace Diligent
@@ -64,6 +65,8 @@ private:
     RadientEntityID       m_CameraEntity = InvalidRadientEntityID;
     RadientEntityID       m_BoxRoot      = InvalidRadientEntityID;
     RadientAssetReference m_BoxModel;
+
+    TrackballCamera<float> m_CameraController;
 
     double m_CurrTime    = 0.0;
     double m_ElapsedTime = 0.0;

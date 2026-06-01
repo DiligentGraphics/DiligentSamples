@@ -47,6 +47,28 @@ RadientTransform MakeBoxTransform(double Time)
     return Transform;
 }
 
+RadientTransform MakeCameraTransform(const TrackballCamera<float>& Camera)
+{
+    const float4x4 CameraView =
+        Camera.GetRotation().ToMatrix() *
+        float4x4::Translation(0.f, 0.f, -Camera.GetDist());
+
+    const float4x4 CameraWorld = CameraView.Inverse();
+
+    float3      Position;
+    float3      Scale;
+    QuaternionF Rotation;
+    CameraWorld.Decompose(Position, Rotation, Scale);
+
+    const QuaternionF NormalizedRotation = Rotation.q != float4{} ? normalize(Rotation) : QuaternionF{};
+
+    RadientTransform Transform{};
+    Transform.Position = {Position.x, Position.y, Position.z};
+    Transform.Rotation = {NormalizedRotation.q.x, NormalizedRotation.q.y, NormalizedRotation.q.z, NormalizedRotation.q.w};
+    Transform.Scale    = {Scale.x, Scale.y, Scale.z};
+    return Transform;
+}
+
 void CheckRadientStatus(RADIENT_STATUS Status, const char* Operation)
 {
     CHECK_ERR(RADIENT_SUCCEEDED(Status),
@@ -126,12 +148,20 @@ void Radient01_BasicScene::UpdateRadient()
     CheckRadientStatus(m_pSceneImporter->ProcessPendingImports(),
                        "IRadientSceneImporter::ProcessPendingImports");
 
+    if (m_CameraEntity != InvalidRadientEntityID)
+    {
+        m_CameraController.Update(m_InputController);
+        CheckRadientStatus(m_pSceneWriter->SetLocalTransform(m_CameraEntity, MakeCameraTransform(m_CameraController)),
+                           "IRadientSceneWriter::SetLocalTransform(Camera)");
+    }
+
     if (m_BoxRoot != InvalidRadientEntityID)
     {
         CheckRadientStatus(m_pSceneWriter->SetLocalTransform(m_BoxRoot, MakeBoxTransform(m_CurrTime)),
                            "IRadientSceneWriter::SetLocalTransform(Box)");
-        CheckRadientStatus(m_pSceneWriter->CommitChanges(), "IRadientSceneWriter::CommitChanges");
     }
+
+    CheckRadientStatus(m_pSceneWriter->CommitChanges(), "IRadientSceneWriter::CommitChanges");
 }
 
 void Radient01_BasicScene::ReleaseSwapChainBuffers()
@@ -176,9 +206,15 @@ void Radient01_BasicScene::CreateRadientObjects()
 
 void Radient01_BasicScene::LoadScene()
 {
+    m_CameraController.SetDistRange(1.f, 200.f);
+    m_CameraController.SetDefaultDistance(5.f);
+    m_CameraController.SetRotationSpeed(0.005f);
+    m_CameraController.SetZoomSpeed(0.5f);
+    m_CameraController.ResetDefaults();
+
     RadientEntityDesc CameraDesc{};
-    CameraDesc.Name               = "Main Camera";
-    CameraDesc.Transform.Position = {0.f, 0.f, 5.f};
+    CameraDesc.Name      = "Main Camera";
+    CameraDesc.Transform = MakeCameraTransform(m_CameraController);
     CheckRadientStatus(m_pSceneWriter->CreateEntity(CameraDesc, m_CameraEntity),
                        "IRadientSceneWriter::CreateEntity(Camera)");
 
