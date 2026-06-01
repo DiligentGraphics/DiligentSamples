@@ -161,6 +161,8 @@ void Radient01_BasicScene::CreateRadientObjects()
                        "IRadientEngine::CreateSceneWriter");
     CheckRadientStatus(m_pRadientEngine->CreateSceneImporter(m_pSceneWriter, &m_pSceneImporter),
                        "IRadientEngine::CreateSceneImporter");
+    CheckRadientStatus(m_pRadientEngine->GetAssetManager(&m_pAssetManager),
+                       "IRadientEngine::GetAssetManager");
 
     RadientRendererDesc RendererDesc{};
     RendererDesc.Name = "Radient basic scene renderer";
@@ -184,6 +186,25 @@ void Radient01_BasicScene::LoadScene()
     Camera.FocalLength = 3.5f;
     CheckRadientStatus(m_pSceneWriter->SetCamera(m_CameraEntity, Camera), "IRadientSceneWriter::SetCamera");
     CheckRadientStatus(m_pView->SetCamera(m_CameraEntity), "IRadientView::SetCamera");
+
+    RadientTextureLoadInfo EnvironmentMapLoadInfo{};
+    EnvironmentMapLoadInfo.URI = "papermill.ktx";
+
+    RadientAssetReference EnvironmentMap;
+    CheckRadientStatus(m_pAssetManager->LoadTexture(EnvironmentMapLoadInfo, EnvironmentMap),
+                       "IRadientAssetManager::LoadTexture(EnvironmentMap)");
+
+    RadientEnvironmentDesc Environment{};
+    Environment.EnvironmentMap = EnvironmentMap;
+    Environment.Color          = {1.f, 1.f, 1.f};
+    Environment.Intensity      = 0.85f;
+    CheckRadientStatus(m_pSceneWriter->SetEnvironment(Environment), "IRadientSceneWriter::SetEnvironment");
+
+    RadientSkyboxDesc Skybox{};
+    Skybox.Source    = RADIENT_SKYBOX_SOURCE_SCENE_ENVIRONMENT;
+    Skybox.Color     = {0.08f, 0.10f, 0.14f};
+    Skybox.Intensity = 1.f;
+    CheckRadientStatus(m_pView->SetSkybox(Skybox), "IRadientView::SetSkybox");
 
     RadientEntityID   KeyLightEntity = InvalidRadientEntityID;
     RadientEntityDesc KeyLightDesc{};

@@ -56,6 +56,7 @@ private:
     RefCntAutoPtr<IRadientScene>         m_pScene;
     RefCntAutoPtr<IRadientSceneWriter>   m_pSceneWriter;
     RefCntAutoPtr<IRadientSceneImporter> m_pSceneImporter;
+    RefCntAutoPtr<IRadientAssetManager>  m_pAssetManager;
     RefCntAutoPtr<IRadientRenderer>      m_pRenderer;
     RefCntAutoPtr<IRadientRenderTarget>  m_pRenderTarget;
     RefCntAutoPtr<IRadientView>          m_pView;
