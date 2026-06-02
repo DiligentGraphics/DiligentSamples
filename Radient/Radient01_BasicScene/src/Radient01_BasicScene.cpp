@@ -226,12 +226,12 @@ void Radient01_BasicScene::LoadScene()
     RadientTextureLoadInfo EnvironmentMapLoadInfo{};
     EnvironmentMapLoadInfo.URI = "papermill.ktx";
 
-    RadientAssetReference EnvironmentMap;
-    CheckRadientStatus(m_pAssetManager->LoadTexture(EnvironmentMapLoadInfo, EnvironmentMap),
+    RefCntAutoPtr<IRadientTextureAsset> pEnvironmentMap;
+    CheckRadientStatus(m_pAssetManager->LoadTexture(EnvironmentMapLoadInfo, &pEnvironmentMap),
                        "IRadientAssetManager::LoadTexture(EnvironmentMap)");
 
     RadientEnvironmentDesc Environment{};
-    Environment.EnvironmentMap = EnvironmentMap;
+    Environment.pEnvironmentMap = pEnvironmentMap;
     Environment.Color          = {1.f, 1.f, 1.f};
     Environment.Intensity      = 0.85f;
     CheckRadientStatus(m_pSceneWriter->SetEnvironment(Environment), "IRadientSceneWriter::SetEnvironment");
@@ -304,16 +304,16 @@ void Radient01_BasicScene::LoadGLTFModel(const Char* URI)
     InstantiateInfo.Name          = "Radient GLTF Model";
     InstantiateInfo.RootTransform = MakeBoxTransform(m_CurrTime);
 
-    RadientAssetReference Model;
-    RadientEntityID       Root = InvalidRadientEntityID;
-    CheckRadientStatus(m_pSceneImporter->ImportGLTF(LoadInfo, InstantiateInfo, Model, Root),
+    RefCntAutoPtr<IRadientSceneAsset> pModel;
+    RadientEntityID                   Root = InvalidRadientEntityID;
+    CheckRadientStatus(m_pSceneImporter->ImportGLTF(LoadInfo, InstantiateInfo, &pModel, Root),
                        "IRadientSceneImporter::ImportGLTF");
 
     if (m_BoxRoot != InvalidRadientEntityID)
         CheckRadientStatus(m_pSceneWriter->DestroyEntity(m_BoxRoot), "IRadientSceneWriter::DestroyEntity");
 
-    m_BoxModel = Model;
-    m_BoxRoot  = Root;
+    m_pBoxModel = pModel;
+    m_BoxRoot   = Root;
 }
 
 void Radient01_BasicScene::CreateFrameRenderTarget()
