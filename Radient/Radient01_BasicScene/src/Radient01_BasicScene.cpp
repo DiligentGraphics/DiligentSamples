@@ -232,8 +232,8 @@ void Radient01_BasicScene::LoadScene()
 
     RadientEnvironmentDesc Environment{};
     Environment.pEnvironmentMap = pEnvironmentMap;
-    Environment.Color          = {1.f, 1.f, 1.f};
-    Environment.Intensity      = 0.85f;
+    Environment.Color           = {1.f, 1.f, 1.f};
+    Environment.Intensity       = 0.85f;
     CheckRadientStatus(m_pSceneWriter->SetEnvironment(Environment), "IRadientSceneWriter::SetEnvironment");
 
     RadientSkyboxDesc Skybox{};
@@ -241,6 +241,88 @@ void Radient01_BasicScene::LoadScene()
     Skybox.Color     = {0.08f, 0.10f, 0.14f};
     Skybox.Intensity = 1.f;
     CheckRadientStatus(m_pView->SetSkybox(Skybox), "IRadientView::SetSkybox");
+
+    RadientMaterialCreateInfo SphereMaterialCI{};
+    SphereMaterialCI.Name            = "Procedural Sphere Material";
+    SphereMaterialCI.BaseColorFactor = {0.2f, 0.55f, 0.95f, 1.f};
+    SphereMaterialCI.MetallicFactor  = 0.05f;
+    SphereMaterialCI.RoughnessFactor = 0.35f;
+
+    RefCntAutoPtr<IRadientMaterialAsset> pSphereMaterial;
+    CheckRadientStatus(m_pAssetManager->CreateMaterial(SphereMaterialCI, &pSphereMaterial),
+                       "IRadientAssetManager::CreateMaterial(Sphere)");
+
+    RadientSphereMeshCreateInfo SphereMeshCI{};
+    SphereMeshCI.Name         = "Procedural Sphere";
+    SphereMeshCI.Radius       = 0.65f;
+    SphereMeshCI.Subdivisions = 32;
+    SphereMeshCI.pMaterial    = pSphereMaterial;
+
+    RefCntAutoPtr<IRadientMeshAsset> pSphereMesh;
+    CheckRadientStatus(CreateRadientSphereMesh(m_pAssetManager, SphereMeshCI, &pSphereMesh),
+                       "CreateRadientSphereMesh");
+
+    RadientEntityID   SphereEntity = InvalidRadientEntityID;
+    RadientEntityDesc SphereDesc{};
+    SphereDesc.Name                 = "Procedural Sphere";
+    SphereDesc.Transform.Position.x = 1.65f;
+    CheckRadientStatus(m_pSceneWriter->CreateEntity(SphereDesc, SphereEntity),
+                       "IRadientSceneWriter::CreateEntity(Sphere)");
+
+    RadientMeshComponent SphereMesh{};
+    SphereMesh.pMesh = pSphereMesh;
+    CheckRadientStatus(m_pSceneWriter->SetMesh(SphereEntity, SphereMesh),
+                       "IRadientSceneWriter::SetMesh(Sphere)");
+
+    RadientMeshRendererComponent SphereRenderer{};
+    CheckRadientStatus(m_pSceneWriter->SetMeshRenderer(SphereEntity, SphereRenderer),
+                       "IRadientSceneWriter::SetMeshRenderer(Sphere)");
+
+    RadientMaterialCreateInfo CubeMaterialCI{};
+    CubeMaterialCI.Name            = "Colored Cube Material";
+    CubeMaterialCI.BaseColorFactor = {1.f, 1.f, 1.f, 1.f};
+    CubeMaterialCI.MetallicFactor  = 0.0f;
+    CubeMaterialCI.RoughnessFactor = 0.45f;
+
+    RefCntAutoPtr<IRadientMaterialAsset> pCubeMaterial;
+    CheckRadientStatus(m_pAssetManager->CreateMaterial(CubeMaterialCI, &pCubeMaterial),
+                       "IRadientAssetManager::CreateMaterial(Cube)");
+
+    const RadientColorRGBA8 CubeFaceColors[] =
+        {
+            {255, 64, 64, 255},
+            {64, 220, 100, 255},
+            {80, 140, 255, 255},
+            {255, 220, 64, 255},
+            {220, 80, 255, 255},
+            {64, 230, 230, 255},
+        };
+
+    RadientCubeMeshCreateInfo CubeMeshCI{};
+    CubeMeshCI.Name        = "Colored Cube";
+    CubeMeshCI.Size        = 1.1f;
+    CubeMeshCI.pMaterial   = pCubeMaterial;
+    CubeMeshCI.pFaceColors = CubeFaceColors;
+
+    RefCntAutoPtr<IRadientMeshAsset> pCubeMesh;
+    CheckRadientStatus(CreateRadientCubeMesh(m_pAssetManager, CubeMeshCI, &pCubeMesh),
+                       "CreateRadientCubeMesh");
+
+    RadientEntityID   CubeEntity = InvalidRadientEntityID;
+    RadientEntityDesc CubeDesc{};
+    CubeDesc.Name                 = "Colored Cube";
+    CubeDesc.Transform.Position.x = -1.65f;
+    CheckRadientStatus(m_pSceneWriter->CreateEntity(CubeDesc, CubeEntity),
+                       "IRadientSceneWriter::CreateEntity(Cube)");
+
+    RadientMeshComponent CubeMesh{};
+    CubeMesh.pMesh = pCubeMesh;
+    CheckRadientStatus(m_pSceneWriter->SetMesh(CubeEntity, CubeMesh),
+                       "IRadientSceneWriter::SetMesh(Cube)");
+
+    RadientMeshRendererComponent CubeRenderer{};
+    CheckRadientStatus(m_pSceneWriter->SetMeshRenderer(CubeEntity, CubeRenderer),
+                       "IRadientSceneWriter::SetMeshRenderer(Cube)");
 
     RadientEntityID   KeyLightEntity = InvalidRadientEntityID;
     RadientEntityDesc KeyLightDesc{};
