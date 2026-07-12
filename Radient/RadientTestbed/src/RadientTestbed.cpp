@@ -79,6 +79,12 @@ SampleBase* CreateSample()
     return new RadientTestbed();
 }
 
+RadientTestbed::~RadientTestbed()
+{
+    if (m_pAssetManager != nullptr)
+        CheckRadientStatus(m_pAssetManager->Stop(m_pImmediateContext), "IRadientAssetManager::Stop");
+}
+
 void RadientTestbed::ModifyEngineInitInfo(const ModifyEngineInitInfoAttribs& Attribs)
 {
     SampleBase::ModifyEngineInitInfo(Attribs);

@@ -40,6 +40,8 @@ namespace Diligent
 class RadientTestbed final : public SampleBase
 {
 public:
+    ~RadientTestbed();
+
     virtual void ModifyEngineInitInfo(const ModifyEngineInitInfoAttribs& Attribs) override final;
 
     virtual void Initialize(const SampleInitInfo& InitInfo) override final;

@@ -82,6 +82,12 @@ SampleBase* CreateSample()
     return new Radient01_BasicScene();
 }
 
+Radient01_BasicScene::~Radient01_BasicScene()
+{
+    if (m_pAssetManager != nullptr)
+        CheckRadientStatus(m_pAssetManager->Stop(m_pImmediateContext), "IRadientAssetManager::Stop");
+}
+
 void Radient01_BasicScene::Initialize(const SampleInitInfo& InitInfo)
 {
     SampleBase::Initialize(InitInfo);
@@ -366,10 +372,7 @@ void Radient01_BasicScene::LoadScene()
     CheckRadientStatus(m_pSceneWriter->SetLight(RimDirectionalLightEntity, RimDirectionalLight),
                        "IRadientSceneWriter::SetLight(RimDirectionalLight)");
 
-    RadientGLTFLoadInfo LoadInfo{};
-    LoadInfo.URI = "Box/BoxTextured.gltf";
-
-    LoadGLTFModel(LoadInfo.URI);
+    LoadGLTFModel("Box/BoxTextured.gltf");
 
     CheckRadientStatus(m_pSceneWriter->CommitChanges(), "IRadientSceneWriter::CommitChanges");
 }
@@ -379,17 +382,17 @@ void Radient01_BasicScene::LoadGLTFModel(const Char* URI)
     if (URI == nullptr || *URI == '\0')
         return;
 
-    RadientGLTFLoadInfo LoadInfo{};
+    RadientSceneLoadInfo LoadInfo{};
     LoadInfo.URI = URI;
 
-    RadientGLTFInstantiateInfo InstantiateInfo{};
+    RadientSceneInstantiateInfo InstantiateInfo{};
     InstantiateInfo.Name          = "Radient GLTF Model";
     InstantiateInfo.RootTransform = MakeBoxTransform(m_CurrTime);
 
     RefCntAutoPtr<IRadientSceneAsset> pModel;
     RadientEntityID                   Root = InvalidRadientEntityID;
-    CheckRadientStatus(m_pSceneImporter->ImportGLTF(LoadInfo, InstantiateInfo, &pModel, Root),
-                       "IRadientSceneImporter::ImportGLTF");
+    CheckRadientStatus(m_pSceneImporter->ImportScene(LoadInfo, InstantiateInfo, &pModel, Root),
+                       "IRadientSceneImporter::ImportScene");
 
     if (m_BoxRoot != InvalidRadientEntityID)
         CheckRadientStatus(m_pSceneWriter->DestroyEntity(m_BoxRoot), "IRadientSceneWriter::DestroyEntity");

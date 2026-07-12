@@ -36,6 +36,8 @@ namespace Diligent
 class Radient01_BasicScene final : public SampleBase
 {
 public:
+    ~Radient01_BasicScene();
+
     virtual void Initialize(const SampleInitInfo& InitInfo) override final;
 
     virtual void Render() override final;
