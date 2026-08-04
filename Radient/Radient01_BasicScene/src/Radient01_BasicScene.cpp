@@ -30,6 +30,7 @@
 #include "FileSystem.hpp"
 #include "imgui.h"
 
+#include <algorithm>
 #include <string>
 
 namespace Diligent
@@ -64,6 +65,30 @@ void CheckRadientStatus(RADIENT_STATUS Status, const char* Operation)
 {
     CHECK_ERR(RADIENT_SUCCEEDED(Status),
               Operation, " failed with Radient status ", static_cast<Int32>(Status));
+}
+
+bool UpdateBloomControls(RadientBloomDesc& Bloom)
+{
+    bool Changed = false;
+
+    ImGui::PushID("Bloom");
+
+    bool Enabled = Bloom.Enabled != False;
+    if (ImGui::Checkbox("Enabled", &Enabled))
+    {
+        Bloom.Enabled = Enabled ? True : False;
+        Changed       = true;
+    }
+
+    ImGui::BeginDisabled(!Enabled);
+    Changed |= ImGui::SliderFloat("Intensity", &Bloom.Intensity, 0.f, 2.f);
+    Changed |= ImGui::SliderFloat("Threshold", &Bloom.Threshold, 0.f, 5.f);
+    Changed |= ImGui::SliderFloat("Soft Threshold", &Bloom.SoftThreshold, 0.f, 1.f);
+    Changed |= ImGui::SliderFloat("Radius", &Bloom.Radius, 0.01f, 1.f);
+    ImGui::EndDisabled();
+
+    ImGui::PopID();
+    return Changed;
 }
 
 bool UpdateSSAOControls(RadientSSAODesc& SSAO)
@@ -147,6 +172,60 @@ bool UpdateSSRControls(RadientSSRDesc& SSR)
     return Changed;
 }
 
+bool UpdateDepthOfFieldControls(RadientDepthOfFieldDesc& DepthOfField)
+{
+    bool Changed = false;
+
+    ImGui::PushID("DepthOfField");
+
+    bool Enabled = DepthOfField.Enabled != False;
+    if (ImGui::Checkbox("Enabled", &Enabled))
+    {
+        DepthOfField.Enabled = Enabled ? True : False;
+        Changed              = true;
+    }
+
+    ImGui::BeginDisabled(!Enabled);
+
+    Changed |= ImGui::SliderFloat("Maximum Circle of Confusion", &DepthOfField.MaxCircleOfConfusion, 0.005f, 0.02f, "%.3f");
+
+    bool TemporalSmoothing = DepthOfField.TemporalSmoothing != False;
+    if (ImGui::Checkbox("Temporal Smoothing", &TemporalSmoothing))
+    {
+        DepthOfField.TemporalSmoothing = TemporalSmoothing ? True : False;
+        Changed                        = true;
+    }
+
+    ImGui::BeginDisabled(!TemporalSmoothing);
+    Changed |= ImGui::SliderFloat("Temporal Stability Factor", &DepthOfField.TemporalStabilityFactor, 0.f, 1.f);
+    ImGui::EndDisabled();
+
+    int BokehKernelRingCount = static_cast<int>(DepthOfField.BokehKernelRingCount);
+    if (ImGui::SliderInt("Bokeh Kernel Ring Count", &BokehKernelRingCount, 2, 5))
+    {
+        DepthOfField.BokehKernelRingCount = static_cast<Uint32>(BokehKernelRingCount);
+        Changed                           = true;
+    }
+
+    int BokehKernelRingDensity = static_cast<int>(DepthOfField.BokehKernelRingDensity);
+    if (ImGui::SliderInt("Bokeh Kernel Ring Density", &BokehKernelRingDensity, 2, 7))
+    {
+        DepthOfField.BokehKernelRingDensity = static_cast<Uint32>(BokehKernelRingDensity);
+        Changed                             = true;
+    }
+
+    bool KarisInverse = DepthOfField.KarisInverse != False;
+    if (ImGui::Checkbox("Karis Inverse", &KarisInverse))
+    {
+        DepthOfField.KarisInverse = KarisInverse ? True : False;
+        Changed                   = true;
+    }
+
+    ImGui::EndDisabled();
+    ImGui::PopID();
+    return Changed;
+}
+
 } // namespace
 
 SampleBase* CreateSample()
@@ -218,6 +297,13 @@ void Radient01_BasicScene::UpdateUI()
         }
 #endif
 
+        if (m_pView != nullptr && ImGui::CollapsingHeader("Bloom", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            RadientBloomDesc Bloom = m_pView->GetDesc().Bloom;
+            if (UpdateBloomControls(Bloom))
+                CheckRadientStatus(m_pView->SetBloom(Bloom), "IRadientView::SetBloom");
+        }
+
         if (m_pView != nullptr && ImGui::CollapsingHeader("Screen-Space Ambient Occlusion", ImGuiTreeNodeFlags_DefaultOpen))
         {
             RadientSSAODesc SSAO = m_pView->GetDesc().SSAO;
@@ -230,6 +316,46 @@ void Radient01_BasicScene::UpdateUI()
             RadientSSRDesc SSR = m_pView->GetDesc().SSR;
             if (UpdateSSRControls(SSR))
                 CheckRadientStatus(m_pView->SetSSR(SSR), "IRadientView::SetSSR");
+        }
+
+        if (m_pView != nullptr && ImGui::CollapsingHeader("Depth of Field", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            RadientDepthOfFieldDesc DepthOfField = m_pView->GetDesc().DepthOfField;
+            if (UpdateDepthOfFieldControls(DepthOfField))
+                CheckRadientStatus(m_pView->SetDepthOfField(DepthOfField), "IRadientView::SetDepthOfField");
+
+            RadientCameraComponent Camera;
+            if (m_CameraEntity != InvalidRadientEntityID &&
+                RADIENT_SUCCEEDED(m_pScene->GetCamera(m_CameraEntity, Camera)))
+            {
+                ImGui::BeginDisabled(DepthOfField.Enabled == False);
+                bool CameraChanged = false;
+                CameraChanged |= ImGui::SliderFloat("Aperture (f-stop)",
+                                                    &Camera.FStop,
+                                                    1.f,
+                                                    64.f,
+                                                    "%.3f",
+                                                    ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+
+                // The full clipping range is much wider than the useful focus
+                // range and makes it difficult to place the focus plane on a
+                // visible surface. Scale the control around the orbit distance.
+                const float CameraDistance   = m_CameraController.GetDist();
+                const float MinFocusDistance = std::max(Camera.ClippingRange.x, CameraDistance / 100.f);
+                const float MaxFocusDistance = std::min(Camera.ClippingRange.y, CameraDistance * 3.f);
+                CameraChanged |= ImGui::SliderFloat("Focus Distance",
+                                                    &Camera.FocusDistance,
+                                                    MinFocusDistance,
+                                                    MaxFocusDistance,
+                                                    "%.3f",
+                                                    ImGuiSliderFlags_AlwaysClamp);
+                if (CameraChanged)
+                {
+                    CheckRadientStatus(m_pSceneWriter->SetCamera(m_CameraEntity, Camera),
+                                       "IRadientSceneWriter::SetCamera");
+                }
+                ImGui::EndDisabled();
+            }
         }
     }
     ImGui::End();
@@ -305,7 +431,9 @@ void Radient01_BasicScene::LoadScene()
                        "IRadientSceneWriter::CreateEntity(Camera)");
 
     RadientCameraComponent Camera{};
-    Camera.FocalLength = 3.5f;
+    Camera.FocalLength   = 35.f;
+    Camera.FStop         = 5.6f;
+    Camera.FocusDistance = m_CameraController.GetDist();
     CheckRadientStatus(m_pSceneWriter->SetCamera(m_CameraEntity, Camera), "IRadientSceneWriter::SetCamera");
     CheckRadientStatus(m_pView->SetCamera(m_CameraEntity), "IRadientView::SetCamera");
 

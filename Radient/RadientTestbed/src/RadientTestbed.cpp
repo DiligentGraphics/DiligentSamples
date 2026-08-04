@@ -256,7 +256,7 @@ void RadientTestbed::LoadScene()
                        "IRadientSceneWriter::CreateEntity(Camera)");
 
     RadientCameraComponent Camera{};
-    Camera.FocalLength   = 5.0f;
+    Camera.FocalLength   = 50.f;
     Camera.ClippingRange = {0.1f, 1000.f};
     CheckRadientStatus(m_pSceneWriter->SetCamera(m_CameraEntity, Camera), "IRadientSceneWriter::SetCamera");
     CheckRadientStatus(m_pView->SetCamera(m_CameraEntity), "IRadientView::SetCamera");
