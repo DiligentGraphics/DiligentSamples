@@ -104,6 +104,49 @@ bool UpdateSSAOControls(RadientSSAODesc& SSAO)
     return Changed;
 }
 
+bool UpdateSSRControls(RadientSSRDesc& SSR)
+{
+    bool Changed = false;
+
+    ImGui::PushID("SSR");
+
+    bool Enabled = SSR.Enabled != False;
+    if (ImGui::Checkbox("Enabled", &Enabled))
+    {
+        SSR.Enabled = Enabled ? True : False;
+        Changed     = true;
+    }
+
+    ImGui::BeginDisabled(!Enabled);
+
+    Changed |= ImGui::SliderFloat("Depth Buffer Thickness", &SSR.DepthBufferThickness, 0.f, 1.f, "%.3f");
+    Changed |= ImGui::SliderFloat("Roughness Threshold", &SSR.RoughnessThreshold, 0.f, 1.f);
+
+    int MostDetailedMip = static_cast<int>(SSR.MostDetailedMip);
+    if (ImGui::SliderInt("Most Detailed Mip", &MostDetailedMip, 0, 6))
+    {
+        SSR.MostDetailedMip = static_cast<Uint32>(MostDetailedMip);
+        Changed             = true;
+    }
+
+    int MaxTraversalIntersections = static_cast<int>(SSR.MaxTraversalIntersections);
+    if (ImGui::SliderInt("Max Traversal Intersections", &MaxTraversalIntersections, 1, 256))
+    {
+        SSR.MaxTraversalIntersections = static_cast<Uint32>(MaxTraversalIntersections);
+        Changed                       = true;
+    }
+
+    Changed |= ImGui::SliderFloat("GGX Importance Sample Bias", &SSR.GGXImportanceSampleBias, 0.f, 1.f);
+    Changed |= ImGui::SliderFloat("Spatial Reconstruction Radius", &SSR.SpatialReconstructionRadius, 0.f, 8.f);
+    Changed |= ImGui::SliderFloat("Temporal Radiance Stability", &SSR.TemporalRadianceStabilityFactor, 0.f, 1.f);
+    Changed |= ImGui::SliderFloat("Temporal Variance Stability", &SSR.TemporalVarianceStabilityFactor, 0.f, 1.f);
+    Changed |= ImGui::SliderFloat("Bilateral Cleanup Spatial Sigma", &SSR.BilateralCleanupSpatialSigmaFactor, 0.f, 4.f);
+
+    ImGui::EndDisabled();
+    ImGui::PopID();
+    return Changed;
+}
+
 } // namespace
 
 SampleBase* CreateSample()
@@ -180,6 +223,13 @@ void Radient01_BasicScene::UpdateUI()
             RadientSSAODesc SSAO = m_pView->GetDesc().SSAO;
             if (UpdateSSAOControls(SSAO))
                 CheckRadientStatus(m_pView->SetSSAO(SSAO), "IRadientView::SetSSAO");
+        }
+
+        if (m_pView != nullptr && ImGui::CollapsingHeader("Screen-Space Reflections", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            RadientSSRDesc SSR = m_pView->GetDesc().SSR;
+            if (UpdateSSRControls(SSR))
+                CheckRadientStatus(m_pView->SetSSR(SSR), "IRadientView::SetSSR");
         }
     }
     ImGui::End();
