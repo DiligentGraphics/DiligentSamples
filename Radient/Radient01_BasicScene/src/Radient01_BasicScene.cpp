@@ -91,6 +91,30 @@ bool UpdateBloomControls(RadientBloomDesc& Bloom)
     return Changed;
 }
 
+bool UpdateTemporalAntiAliasingControls(RadientTemporalAntiAliasingDesc& TemporalAntiAliasing)
+{
+    bool Changed = false;
+
+    ImGui::PushID("TemporalAntiAliasing");
+
+    bool Enabled = TemporalAntiAliasing.Enabled != False;
+    if (ImGui::Checkbox("Enabled", &Enabled))
+    {
+        TemporalAntiAliasing.Enabled = Enabled ? True : False;
+        Changed                      = true;
+    }
+
+    ImGui::BeginDisabled(!Enabled);
+    Changed |= ImGui::SliderFloat("Temporal Stability Factor",
+                                  &TemporalAntiAliasing.TemporalStabilityFactor,
+                                  0.f,
+                                  1.f);
+    ImGui::EndDisabled();
+
+    ImGui::PopID();
+    return Changed;
+}
+
 bool UpdateSSAOControls(RadientSSAODesc& SSAO)
 {
     bool Changed = false;
@@ -304,6 +328,16 @@ void Radient01_BasicScene::UpdateUI()
                 CheckRadientStatus(m_pView->SetBloom(Bloom), "IRadientView::SetBloom");
         }
 
+        if (m_pView != nullptr && ImGui::CollapsingHeader("Temporal Anti-Aliasing", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            RadientTemporalAntiAliasingDesc TemporalAntiAliasing = m_pView->GetDesc().TemporalAntiAliasing;
+            if (UpdateTemporalAntiAliasingControls(TemporalAntiAliasing))
+            {
+                CheckRadientStatus(m_pView->SetTemporalAntiAliasing(TemporalAntiAliasing),
+                                   "IRadientView::SetTemporalAntiAliasing");
+            }
+        }
+
         if (m_pView != nullptr && ImGui::CollapsingHeader("Screen-Space Ambient Occlusion", ImGuiTreeNodeFlags_DefaultOpen))
         {
             RadientSSAODesc SSAO = m_pView->GetDesc().SSAO;
@@ -411,8 +445,9 @@ void Radient01_BasicScene::CreateRadientObjects()
     CheckRadientStatus(m_pRadientEngine->CreateRenderer(RendererDesc, &m_pRenderer), "IRadientEngine::CreateRenderer");
 
     RadientViewDesc ViewDesc{};
-    ViewDesc.Name   = "Radient basic scene view";
-    ViewDesc.pScene = m_pScene;
+    ViewDesc.TemporalAntiAliasing.Enabled = True;
+    ViewDesc.Name                         = "Radient basic scene view";
+    ViewDesc.pScene                       = m_pScene;
     CheckRadientStatus(m_pRenderer->CreateView(ViewDesc, &m_pView), "IRadientRenderer::CreateView");
 }
 
