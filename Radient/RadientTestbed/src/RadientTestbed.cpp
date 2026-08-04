@@ -38,7 +38,7 @@ namespace
 
 void UpdateSmoothedTime(double LastTimeMs, double& SmoothedTimeMs)
 {
-    static constexpr double SmoothFactor = 0.1;
+    static constexpr double SmoothFactor = 0.01;
     SmoothedTimeMs                       = SmoothedTimeMs <= 0.0 ?
                               LastTimeMs :
                               SmoothedTimeMs * (1.0 - SmoothFactor) + LastTimeMs * SmoothFactor;
@@ -264,7 +264,7 @@ void RadientTestbed::LoadScene()
     RadientEnvironmentDesc Environment{};
     Environment.Color     = {1.f, 1.f, 1.f};
     Environment.Intensity = 0.25f;
-    CheckRadientStatus(m_pSceneWriter->SetEnvironment(Environment), "IRadientSceneWriter::SetEnvironment");
+    CheckRadientStatus(m_pView->SetEnvironment(Environment), "IRadientView::SetEnvironment");
 
     RadientSkyboxDesc Skybox{};
     Skybox.Source = RADIENT_SKYBOX_SOURCE_NONE;

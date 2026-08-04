@@ -38,15 +38,6 @@ namespace Diligent
 namespace
 {
 
-RadientTransform MakeBoxTransform(double Time)
-{
-    static constexpr Float32 RotationSpeed = 0.75f;
-
-    RadientTransform Transform{};
-    Transform.Rotation = MakeYRotation(static_cast<Float32>(Time) * RotationSpeed);
-    return Transform;
-}
-
 RadientTransform MakeCameraTransform(const TrackballCamera<float>& Camera)
 {
     const float4x4 CameraView =
@@ -73,6 +64,44 @@ void CheckRadientStatus(RADIENT_STATUS Status, const char* Operation)
 {
     CHECK_ERR(RADIENT_SUCCEEDED(Status),
               Operation, " failed with Radient status ", static_cast<Int32>(Status));
+}
+
+bool UpdateSSAOControls(RadientSSAODesc& SSAO)
+{
+    bool Changed = false;
+
+    ImGui::PushID("SSAO");
+
+    bool Enabled = SSAO.Enabled != False;
+    if (ImGui::Checkbox("Enabled", &Enabled))
+    {
+        SSAO.Enabled = Enabled ? True : False;
+        Changed      = true;
+    }
+
+    ImGui::BeginDisabled(!Enabled);
+
+    static constexpr const char* AlgorithmNames[] = {"GTAO", "HBAO", "VBAO"};
+    int                          Algorithm        = static_cast<int>(SSAO.Algorithm);
+    if (ImGui::Combo("Algorithm", &Algorithm, AlgorithmNames, _countof(AlgorithmNames)))
+    {
+        SSAO.Algorithm = static_cast<RADIENT_SSAO_ALGORITHM>(Algorithm);
+        Changed        = true;
+    }
+
+    if (SSAO.Algorithm == RADIENT_SSAO_ALGORITHM_VBAO)
+        Changed |= ImGui::SliderFloat("Bitmask Thickness", &SSAO.BitmaskThickness, 0.05f, 2.f);
+
+    Changed |= ImGui::SliderFloat("Effect Radius", &SSAO.EffectRadius, 0.f, 10.f);
+    Changed |= ImGui::SliderFloat("Effect Falloff Range", &SSAO.EffectFalloffRange, 0.f, 1.f);
+    Changed |= ImGui::SliderFloat("Radius Multiplier", &SSAO.RadiusMultiplier, 0.3f, 3.f);
+    Changed |= ImGui::SliderFloat("Depth MIP Sampling Offset", &SSAO.DepthMIPSamplingOffset, 2.f, 6.f);
+    Changed |= ImGui::SliderFloat("Temporal Stability Factor", &SSAO.TemporalStabilityFactor, 0.f, 1.f);
+    Changed |= ImGui::SliderFloat("Spatial Reconstruction", &SSAO.SpatialReconstructionRadius, 0.f, 8.f);
+
+    ImGui::EndDisabled();
+    ImGui::PopID();
+    return Changed;
 }
 
 } // namespace
@@ -130,10 +159,10 @@ void Radient01_BasicScene::Update(double CurrTime, double ElapsedTime, bool DoUp
 
 void Radient01_BasicScene::UpdateUI()
 {
-#if FILE_DIALOG_SUPPORTED
     ImGui::SetNextWindowPos(ImVec2{10, 10}, ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
+#if FILE_DIALOG_SUPPORTED
         if (ImGui::Button("Load GLTF"))
         {
             FileDialogAttribs OpenDialogAttribs{FILE_DIALOG_TYPE_OPEN};
@@ -144,9 +173,16 @@ void Radient01_BasicScene::UpdateUI()
             if (!FileName.empty())
                 LoadGLTFModel(FileName.c_str());
         }
+#endif
+
+        if (m_pView != nullptr && ImGui::CollapsingHeader("Screen-Space Ambient Occlusion", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            RadientSSAODesc SSAO = m_pView->GetDesc().SSAO;
+            if (UpdateSSAOControls(SSAO))
+                CheckRadientStatus(m_pView->SetSSAO(SSAO), "IRadientView::SetSSAO");
+        }
     }
     ImGui::End();
-#endif
 }
 
 void Radient01_BasicScene::UpdateRadient()
@@ -159,12 +195,6 @@ void Radient01_BasicScene::UpdateRadient()
         m_CameraController.Update(m_InputController);
         CheckRadientStatus(m_pSceneWriter->SetLocalTransform(m_CameraEntity, MakeCameraTransform(m_CameraController)),
                            "IRadientSceneWriter::SetLocalTransform(Camera)");
-    }
-
-    if (m_BoxRoot != InvalidRadientEntityID)
-    {
-        CheckRadientStatus(m_pSceneWriter->SetLocalTransform(m_BoxRoot, MakeBoxTransform(m_CurrTime)),
-                           "IRadientSceneWriter::SetLocalTransform(Box)");
     }
 
     CheckRadientStatus(m_pSceneWriter->CommitChanges(), "IRadientSceneWriter::CommitChanges");
@@ -240,10 +270,10 @@ void Radient01_BasicScene::LoadScene()
     Environment.pEnvironmentMap = pEnvironmentMap;
     Environment.Color           = {1.f, 1.f, 1.f};
     Environment.Intensity       = 0.85f;
-    CheckRadientStatus(m_pSceneWriter->SetEnvironment(Environment), "IRadientSceneWriter::SetEnvironment");
+    CheckRadientStatus(m_pView->SetEnvironment(Environment), "IRadientView::SetEnvironment");
 
     RadientSkyboxDesc Skybox{};
-    Skybox.Source    = RADIENT_SKYBOX_SOURCE_SCENE_ENVIRONMENT;
+    Skybox.Source    = RADIENT_SKYBOX_SOURCE_ENVIRONMENT;
     Skybox.Color     = {0.08f, 0.10f, 0.14f};
     Skybox.Intensity = 1.f;
     CheckRadientStatus(m_pView->SetSkybox(Skybox), "IRadientView::SetSkybox");
@@ -386,8 +416,7 @@ void Radient01_BasicScene::LoadGLTFModel(const Char* URI)
     LoadInfo.URI = URI;
 
     RadientSceneInstantiateInfo InstantiateInfo{};
-    InstantiateInfo.Name          = "Radient GLTF Model";
-    InstantiateInfo.RootTransform = MakeBoxTransform(m_CurrTime);
+    InstantiateInfo.Name = "Radient GLTF Model";
 
     RefCntAutoPtr<IRadientSceneAsset> pModel;
     RadientEntityID                   Root = InvalidRadientEntityID;
