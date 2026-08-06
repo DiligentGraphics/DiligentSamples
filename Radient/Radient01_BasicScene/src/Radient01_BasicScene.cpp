@@ -67,6 +67,60 @@ void CheckRadientStatus(RADIENT_STATUS Status, const char* Operation)
               Operation, " failed with Radient status ", static_cast<Int32>(Status));
 }
 
+void UpdateDebugVisualizationControl(IRadientView& View)
+{
+    static constexpr const char* DebugVisualizationNames[] = {
+        "None",
+        "Texture Coordinates 0",
+        "Texture Coordinates 1",
+        "Base Color",
+        "Transparency",
+        "Occlusion",
+        "Emissive",
+        "Metallic",
+        "Roughness",
+        "Diffuse Color",
+        "Specular Color",
+        "Reflectance 90",
+        "Mesh Normal",
+        "Shading Normal",
+        "Motion Vectors",
+        "N dot V",
+        "Punctual Lighting",
+        "Diffuse IBL",
+        "Specular IBL",
+        "White Base Color",
+        "Clear Coat",
+        "Clear Coat Factor",
+        "Clear Coat Roughness",
+        "Clear Coat Normal",
+        "Sheen",
+        "Sheen Color",
+        "Sheen Roughness",
+        "Anisotropy Strength",
+        "Anisotropy Direction",
+        "Iridescence",
+        "Iridescence Factor",
+        "Iridescence Thickness",
+        "Transmission",
+        "Thickness",
+        "Scene Depth",
+    };
+    static_assert(_countof(DebugVisualizationNames) == RADIENT_DEBUG_VISUALIZATION_COUNT,
+                  "Please update debug visualization names");
+
+    int DebugVisualization = static_cast<int>(View.GetDesc().DebugVisualization);
+    if (ImGui::Combo("Debug Visualization",
+                     &DebugVisualization,
+                     DebugVisualizationNames,
+                     _countof(DebugVisualizationNames)))
+    {
+        CheckRadientStatus(
+            View.SetDebugVisualization(static_cast<RADIENT_DEBUG_VISUALIZATION>(DebugVisualization)),
+            "IRadientView::SetDebugVisualization");
+    }
+}
+
 bool UpdateBloomControls(RadientBloomDesc& Bloom)
 {
     bool Changed = false;
@@ -320,6 +374,9 @@ void Radient01_BasicScene::UpdateUI()
                 LoadGLTFModel(FileName.c_str());
         }
 #endif
+
+        if (m_pView != nullptr)
+            UpdateDebugVisualizationControl(*m_pView);
 
         if (m_pView != nullptr && ImGui::CollapsingHeader("Bloom", ImGuiTreeNodeFlags_DefaultOpen))
         {
