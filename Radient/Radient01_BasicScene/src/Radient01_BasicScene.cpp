@@ -121,6 +121,32 @@ void UpdateDebugVisualizationControl(IRadientView& View)
     }
 }
 
+void UpdateSkyboxControls(IRadientView& View)
+{
+    static constexpr const char* SkyboxSourceNames[] = {
+        "None",
+        "Environment Map",
+        "Explicit Texture",
+        "Irradiance",
+        "Prefiltered Environment",
+    };
+    static_assert(_countof(SkyboxSourceNames) == RADIENT_SKYBOX_SOURCE_COUNT,
+                  "Please update skybox source names");
+
+    RadientSkyboxDesc Skybox  = View.GetDesc().Skybox;
+    int               Source  = static_cast<int>(Skybox.Source);
+    bool              Changed = ImGui::Combo("Background Mode",
+                                             &Source,
+                                             SkyboxSourceNames,
+                                             _countof(SkyboxSourceNames));
+    if (Changed)
+        Skybox.Source = static_cast<RADIENT_SKYBOX_SOURCE>(Source);
+
+    Changed |= ImGui::SliderFloat("Environment Map Mip", &Skybox.MipLevel, 0.f, 7.f);
+    if (Changed)
+        CheckRadientStatus(View.SetSkybox(Skybox), "IRadientView::SetSkybox");
+}
+
 bool UpdateBloomControls(RadientBloomDesc& Bloom)
 {
     bool Changed = false;
@@ -376,7 +402,10 @@ void Radient01_BasicScene::UpdateUI()
 #endif
 
         if (m_pView != nullptr)
+        {
             UpdateDebugVisualizationControl(*m_pView);
+            UpdateSkyboxControls(*m_pView);
+        }
 
         if (m_pView != nullptr && ImGui::CollapsingHeader("Bloom", ImGuiTreeNodeFlags_DefaultOpen))
         {
@@ -551,8 +580,8 @@ void Radient01_BasicScene::LoadScene()
     RadientMaterialCreateInfo SphereMaterialCI{};
     SphereMaterialCI.Name            = "Procedural Sphere Material";
     SphereMaterialCI.BaseColorFactor = {0.2f, 0.55f, 0.95f, 1.f};
-    SphereMaterialCI.MetallicFactor  = 0.05f;
-    SphereMaterialCI.RoughnessFactor = 0.35f;
+    SphereMaterialCI.MetallicFactor  = 1.0f;
+    SphereMaterialCI.RoughnessFactor = 0.0f;
 
     RefCntAutoPtr<IRadientMaterialAsset> pSphereMaterial;
     CheckRadientStatus(m_pAssetManager->CreateMaterial(SphereMaterialCI, &pSphereMaterial),
