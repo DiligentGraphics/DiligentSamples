@@ -96,6 +96,8 @@ void UpdateDebugVisualizationControl(IRadientView& View)
         "Clear Coat Normal",
         "Sheen",
         "Sheen Color",
+        "Specular Factor",
+        "Specular Color Factor",
         "Sheen Roughness",
         "Anisotropy Strength",
         "Anisotropy Direction",
@@ -559,7 +561,7 @@ void Radient01_BasicScene::LoadScene()
     CheckRadientStatus(m_pView->SetCamera(m_CameraEntity), "IRadientView::SetCamera");
 
     RadientTextureLoadInfo EnvironmentMapLoadInfo{};
-    EnvironmentMapLoadInfo.URI = "papermill.ktx";
+    EnvironmentMapLoadInfo.URI = "C:/GitHub/RadientAssets/Environments/colosseum_1k.hdr";
 
     RefCntAutoPtr<IRadientTextureAsset> pEnvironmentMap;
     CheckRadientStatus(m_pAssetManager->LoadTexture(EnvironmentMapLoadInfo, &pEnvironmentMap),
@@ -573,10 +575,12 @@ void Radient01_BasicScene::LoadScene()
 
     RadientSkyboxDesc Skybox{};
     Skybox.Source    = RADIENT_SKYBOX_SOURCE_ENVIRONMENT;
-    Skybox.Color     = {0.08f, 0.10f, 0.14f};
-    Skybox.Intensity = 1.f;
+    Skybox.Color     = Environment.Color;
+    Skybox.Intensity = Environment.Intensity;
+    Skybox.Exposure  = Environment.Exposure;
     CheckRadientStatus(m_pView->SetSkybox(Skybox), "IRadientView::SetSkybox");
 
+#if 0
     RadientMaterialCreateInfo SphereMaterialCI{};
     SphereMaterialCI.Name            = "Procedural Sphere Material";
     SphereMaterialCI.BaseColorFactor = {0.2f, 0.55f, 0.95f, 1.f};
@@ -658,7 +662,9 @@ void Radient01_BasicScene::LoadScene()
     RadientMeshRendererComponent CubeRenderer{};
     CheckRadientStatus(m_pSceneWriter->SetMeshRenderer(CubeEntity, CubeRenderer),
                        "IRadientSceneWriter::SetMeshRenderer(Cube)");
+#endif
 
+#if 0
     RadientEntityID   KeyLightEntity = InvalidRadientEntityID;
     RadientEntityDesc KeyLightDesc{};
     KeyLightDesc.Name               = "Key Directional Light";
@@ -700,7 +706,7 @@ void Radient01_BasicScene::LoadScene()
     RimDirectionalLight.Intensity = 1.1f;
     CheckRadientStatus(m_pSceneWriter->SetLight(RimDirectionalLightEntity, RimDirectionalLight),
                        "IRadientSceneWriter::SetLight(RimDirectionalLight)");
-
+#endif
     LoadGLTFModel("Box/BoxTextured.gltf");
 
     CheckRadientStatus(m_pSceneWriter->CommitChanges(), "IRadientSceneWriter::CommitChanges");
