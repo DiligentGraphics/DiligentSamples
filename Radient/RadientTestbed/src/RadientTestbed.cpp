@@ -221,9 +221,9 @@ void RadientTestbed::CreateRadientObjects()
 
     CheckRadientStatus(CreateRadientEngine(EngineCI, &m_pRadientEngine), "CreateRadientEngine");
 
-    RadientSceneDesc SceneDesc{};
-    SceneDesc.Name = "Radient testbed scene";
-    CheckRadientStatus(m_pRadientEngine->CreateScene(SceneDesc, &m_pScene), "IRadientEngine::CreateScene");
+    RadientSceneCreateInfo SceneCI{};
+    SceneCI.Desc.Name = "Radient testbed scene";
+    CheckRadientStatus(m_pRadientEngine->CreateScene(SceneCI, &m_pScene), "IRadientEngine::CreateScene");
     CheckRadientStatus(m_pRadientEngine->CreateSceneWriter(m_pScene, &m_pSceneWriter),
                        "IRadientEngine::CreateSceneWriter");
     CheckRadientStatus(m_pRadientEngine->CreateSceneImporter(m_pSceneWriter, &m_pSceneImporter),

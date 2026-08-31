@@ -30,6 +30,8 @@
 #include "TrackballCamera.hpp"
 #include "Radient.h"
 
+#include <vector>
+
 namespace Diligent
 {
 
@@ -49,24 +51,44 @@ public:
     virtual const Char* GetSampleName() const override final { return "Radient Tutorial 01: Basic Scene"; }
 
 private:
+    struct AnimationPlaybackBinding
+    {
+        Uint32              SceneAnimationIndex = 0;
+        std::vector<Uint32> RegistryEntryIndices;
+    };
+
     void CreateRadientObjects();
     void LoadScene();
     void LoadGLTFModel(const Char* URI);
     void UpdateRadient();
+    void DiscoverSceneAnimations();
+    void UpdateAnimationPlayback();
+    void EvaluateSelectedAnimation();
+    void UpdateAnimationControls();
     void CreateFrameRenderTarget();
 
-    RefCntAutoPtr<IRadientEngine>        m_pRadientEngine;
-    RefCntAutoPtr<IRadientScene>         m_pScene;
-    RefCntAutoPtr<IRadientSceneWriter>   m_pSceneWriter;
-    RefCntAutoPtr<IRadientSceneImporter> m_pSceneImporter;
-    RefCntAutoPtr<IRadientAssetManager>  m_pAssetManager;
-    RefCntAutoPtr<IRadientRenderer>      m_pRenderer;
-    RefCntAutoPtr<IRadientRenderTarget>  m_pRenderTarget;
-    RefCntAutoPtr<IRadientView>          m_pView;
+    RefCntAutoPtr<IRadientEngine>            m_pRadientEngine;
+    RefCntAutoPtr<IRadientScene>             m_pScene;
+    RefCntAutoPtr<IRadientSceneWriter>       m_pSceneWriter;
+    RefCntAutoPtr<IRadientSceneImporter>     m_pSceneImporter;
+    RefCntAutoPtr<IRadientAnimationRegistry> m_pAnimationRegistry;
+    RefCntAutoPtr<IRadientAssetManager>      m_pAssetManager;
+    RefCntAutoPtr<IRadientRenderer>          m_pRenderer;
+    RefCntAutoPtr<IRadientRenderTarget>      m_pRenderTarget;
+    RefCntAutoPtr<IRadientView>              m_pView;
 
     RadientEntityID                   m_CameraEntity = InvalidRadientEntityID;
     RadientEntityID                   m_BoxRoot      = InvalidRadientEntityID;
     RefCntAutoPtr<IRadientSceneAsset> m_pBoxModel;
+
+    std::vector<AnimationPlaybackBinding> m_AnimationPlaybackBindings;
+    RadientRevision                       m_AnimationRegistryRevision    = 0;
+    Uint32                                m_SelectedAnimation            = 0;
+    Float32                               m_AnimationTime                = 0.f;
+    bool                                  m_AnimationPlaying             = false;
+    bool                                  m_LoopAnimation                = true;
+    bool                                  m_AnimationEvaluationRequested = false;
+    bool                                  m_AnimationDiscoveryPending    = false;
 
     TrackballCamera<float> m_CameraController;
 
