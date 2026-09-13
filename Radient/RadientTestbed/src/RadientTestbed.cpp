@@ -127,14 +127,20 @@ void RadientTestbed::Render()
 
     CreateFrameRenderTarget();
 
+    RadientFrameAttribs FrameAttribs{};
+    FrameAttribs.pDeviceContext = m_pImmediateContext;
+    FrameAttribs.Time           = m_CurrTime;
+    FrameAttribs.DeltaTime      = m_ElapsedTime;
+
     RadientRenderAttribs RenderAttribs{};
-    RenderAttribs.pView          = m_pView;
-    RenderAttribs.pDeviceContext = m_pImmediateContext;
-    RenderAttribs.Time           = m_CurrTime;
-    RenderAttribs.DeltaTime      = m_ElapsedTime;
+    RenderAttribs.pView = m_pView;
 
     Timer RenderTimer;
-    CheckRadientStatus(m_pRenderer->Render(RenderAttribs), "IRadientRenderer::Render");
+    CheckRadientStatus(m_pRenderer->BeginFrame(FrameAttribs), "IRadientRenderer::BeginFrame");
+    const RADIENT_STATUS RenderStatus   = m_pRenderer->Render(RenderAttribs);
+    const RADIENT_STATUS EndFrameStatus = m_pRenderer->EndFrame();
+    CheckRadientStatus(RenderStatus, "IRadientRenderer::Render");
+    CheckRadientStatus(EndFrameStatus, "IRadientRenderer::EndFrame");
     m_LastRenderTimeMs = RenderTimer.GetElapsedTime() * 1000.0;
     UpdateSmoothedTime(m_LastRenderTimeMs, m_SmoothRenderTimeMs);
 }

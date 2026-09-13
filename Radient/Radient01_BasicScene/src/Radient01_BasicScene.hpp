@@ -30,8 +30,6 @@
 #include "TrackballCamera.hpp"
 #include "Radient.h"
 
-#include <vector>
-
 namespace Diligent
 {
 
@@ -51,17 +49,11 @@ public:
     virtual const Char* GetSampleName() const override final { return "Radient Tutorial 01: Basic Scene"; }
 
 private:
-    struct AnimationPlaybackBinding
-    {
-        Uint32              SceneAnimationIndex = 0;
-        std::vector<Uint32> RegistryEntryIndices;
-    };
-
     void CreateRadientObjects();
     void LoadScene();
     void LoadGLTFModel(const Char* URI);
     void UpdateRadient();
-    void DiscoverSceneAnimations();
+    void RefreshAnimationSelection();
     void UpdateAnimationPlayback();
     void EvaluateSelectedAnimation();
     void UpdateAnimationControls();
@@ -81,14 +73,12 @@ private:
     RadientEntityID                   m_BoxRoot      = InvalidRadientEntityID;
     RefCntAutoPtr<IRadientSceneAsset> m_pBoxModel;
 
-    std::vector<AnimationPlaybackBinding> m_AnimationPlaybackBindings;
-    RadientRevision                       m_AnimationRegistryRevision    = 0;
-    Uint32                                m_SelectedAnimation            = 0;
-    Float32                               m_AnimationTime                = 0.f;
-    bool                                  m_AnimationPlaying             = false;
-    bool                                  m_LoopAnimation                = true;
-    bool                                  m_AnimationEvaluationRequested = false;
-    bool                                  m_AnimationDiscoveryPending    = false;
+    RadientRevision m_AnimationRegistryRevision    = 0;
+    Uint32          m_SelectedAnimation            = 0;
+    Float32         m_AnimationTime                = 0.f;
+    bool            m_AnimationPlaying             = false;
+    bool            m_LoopAnimation                = true;
+    bool            m_AnimationEvaluationRequested = false;
 
     TrackballCamera<float> m_CameraController;
 

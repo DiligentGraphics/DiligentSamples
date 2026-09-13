@@ -33,8 +33,6 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
-#include <unordered_map>
-#include <utility>
 
 namespace Diligent
 {
@@ -369,13 +367,19 @@ void Radient01_BasicScene::Render()
 
     CreateFrameRenderTarget();
 
-    RadientRenderAttribs RenderAttribs{};
-    RenderAttribs.pView          = m_pView;
-    RenderAttribs.pDeviceContext = m_pImmediateContext;
-    RenderAttribs.Time           = m_CurrTime;
-    RenderAttribs.DeltaTime      = m_ElapsedTime;
+    RadientFrameAttribs FrameAttribs{};
+    FrameAttribs.pDeviceContext = m_pImmediateContext;
+    FrameAttribs.Time           = m_CurrTime;
+    FrameAttribs.DeltaTime      = m_ElapsedTime;
+    CheckRadientStatus(m_pRenderer->BeginFrame(FrameAttribs), "IRadientRenderer::BeginFrame");
 
-    CheckRadientStatus(m_pRenderer->Render(RenderAttribs), "IRadientRenderer::Render");
+    RadientRenderAttribs RenderAttribs{};
+    RenderAttribs.pView = m_pView;
+
+    const RADIENT_STATUS RenderStatus   = m_pRenderer->Render(RenderAttribs);
+    const RADIENT_STATUS EndFrameStatus = m_pRenderer->EndFrame();
+    CheckRadientStatus(RenderStatus, "IRadientRenderer::Render");
+    CheckRadientStatus(EndFrameStatus, "IRadientRenderer::EndFrame");
 }
 
 void Radient01_BasicScene::Update(double CurrTime, double ElapsedTime, bool DoUpdateUI)
@@ -493,13 +497,6 @@ void Radient01_BasicScene::UpdateRadient()
     const RADIENT_STATUS ImportStatus = m_pSceneImporter->ProcessPendingImports();
     CheckRadientStatus(ImportStatus,
                        "IRadientSceneImporter::ProcessPendingImports");
-
-    if (m_AnimationDiscoveryPending && ImportStatus != RADIENT_STATUS_PENDING)
-    {
-        m_AnimationDiscoveryPending = false;
-        if (RADIENT_SUCCEEDED(ImportStatus))
-            DiscoverSceneAnimations();
-    }
 
     UpdateAnimationPlayback();
 
@@ -761,77 +758,39 @@ void Radient01_BasicScene::LoadGLTFModel(const Char* URI)
     m_pAnimationRegistry = pAnimationRegistry;
     m_BoxRoot            = Root;
 
-    m_AnimationPlaybackBindings.clear();
-    m_AnimationRegistryRevision    = m_pAnimationRegistry->GetState().Revision;
-    m_SelectedAnimation            = 0;
-    m_AnimationTime                = 0.f;
-    m_AnimationPlaying             = false;
-    m_AnimationEvaluationRequested = false;
-    m_AnimationDiscoveryPending    = m_pBoxModel != nullptr && m_BoxRoot != InvalidRadientEntityID;
+    RefreshAnimationSelection();
 }
 
-void Radient01_BasicScene::DiscoverSceneAnimations()
+void Radient01_BasicScene::RefreshAnimationSelection()
 {
-    m_AnimationPlaybackBindings.clear();
-
-    if (m_pAnimationRegistry == nullptr || m_pBoxModel == nullptr)
+    if (m_pAnimationRegistry == nullptr)
         return;
 
     const RadientAnimationRegistryState& RegistryState = m_pAnimationRegistry->GetState();
     m_AnimationRegistryRevision                        = RegistryState.Revision;
-
-    std::unordered_map<IRadientSkeletonAnimationAsset*, Uint32> RegistryEntryIndices;
-    RegistryEntryIndices.reserve(RegistryState.EntryCount);
-    for (Uint32 EntryIndex = 0; EntryIndex < RegistryState.EntryCount; ++EntryIndex)
-    {
-        IRadientSkeletonAnimationAsset* const pAnimation = RegistryState.pEntries[EntryIndex].pAnimation;
-        if (pAnimation != nullptr)
-            RegistryEntryIndices.emplace(pAnimation, EntryIndex);
-    }
-
-    const RadientSceneAssetDesc& SceneDesc = m_pBoxModel->GetDesc();
-    m_AnimationPlaybackBindings.reserve(SceneDesc.AnimationCount);
-    for (Uint32 AnimationIndex = 0; AnimationIndex < SceneDesc.AnimationCount; ++AnimationIndex)
-    {
-        const RadientSceneAnimationDesc& Animation = SceneDesc.pAnimations[AnimationIndex];
-
-        AnimationPlaybackBinding Binding;
-        Binding.SceneAnimationIndex = AnimationIndex;
-        Binding.RegistryEntryIndices.reserve(Animation.SkeletonAnimationCount);
-        for (Uint32 BindingIndex = 0; BindingIndex < Animation.SkeletonAnimationCount; ++BindingIndex)
-        {
-            const auto EntryIt = RegistryEntryIndices.find(Animation.pSkeletonAnimations[BindingIndex].pAnimation);
-            if (EntryIt != RegistryEntryIndices.end())
-                Binding.RegistryEntryIndices.push_back(EntryIt->second);
-        }
-
-        if (!Binding.RegistryEntryIndices.empty())
-            m_AnimationPlaybackBindings.emplace_back(std::move(Binding));
-    }
-
-    if (!m_AnimationPlaybackBindings.empty())
-    {
-        m_SelectedAnimation            = 0;
-        m_AnimationTime                = 0.f;
-        m_AnimationPlaying             = true;
-        m_AnimationEvaluationRequested = true;
-    }
+    m_SelectedAnimation                                = 0;
+    m_AnimationTime                                    = 0.f;
+    m_AnimationPlaying                                 = RegistryState.EntryCount != 0;
+    m_AnimationEvaluationRequested                     = RegistryState.EntryCount != 0;
 }
 
 void Radient01_BasicScene::UpdateAnimationPlayback()
 {
-    if (m_pAnimationRegistry == nullptr || m_pBoxModel == nullptr)
+    if (m_pAnimationRegistry == nullptr)
         return;
 
     if (m_pAnimationRegistry->GetState().Revision != m_AnimationRegistryRevision)
-        DiscoverSceneAnimations();
+        RefreshAnimationSelection();
 
-    const RadientSceneAssetDesc& SceneDesc = m_pBoxModel->GetDesc();
-    if (m_SelectedAnimation >= m_AnimationPlaybackBindings.size())
+    const RadientAnimationRegistryState& RegistryState = m_pAnimationRegistry->GetState();
+    if (m_SelectedAnimation >= RegistryState.EntryCount)
         return;
 
-    const AnimationPlaybackBinding&  Binding   = m_AnimationPlaybackBindings[m_SelectedAnimation];
-    const RadientSceneAnimationDesc& Animation = SceneDesc.pAnimations[Binding.SceneAnimationIndex];
+    const RadientAnimationRegistryEntry& Entry = RegistryState.pEntries[m_SelectedAnimation];
+    if (Entry.pClip == nullptr)
+        return;
+
+    const RadientAnimationClipDesc& Animation = Entry.pClip->GetDesc();
     if (m_AnimationPlaying)
     {
         if (Animation.Duration > 0.f)
@@ -864,56 +823,57 @@ void Radient01_BasicScene::UpdateAnimationPlayback()
 
 void Radient01_BasicScene::EvaluateSelectedAnimation()
 {
-    if (m_pAnimationRegistry == nullptr || m_pBoxModel == nullptr ||
-        m_SelectedAnimation >= m_AnimationPlaybackBindings.size())
+    if (m_pAnimationRegistry == nullptr)
         return;
 
     const RadientAnimationRegistryState& RegistryState = m_pAnimationRegistry->GetState();
-    const AnimationPlaybackBinding&      Binding       = m_AnimationPlaybackBindings[m_SelectedAnimation];
-    for (Uint32 EntryIndex : Binding.RegistryEntryIndices)
+    if (m_SelectedAnimation >= RegistryState.EntryCount)
+        return;
+
+    const RadientAnimationRegistryEntry& Entry = RegistryState.pEntries[m_SelectedAnimation];
+    for (Uint32 BindingIndex = 0; BindingIndex < Entry.BindingCount; ++BindingIndex)
     {
-        if (EntryIndex >= RegistryState.EntryCount)
+        IRadientAnimationBinding* const pBinding = Entry.ppBindings[BindingIndex];
+        if (pBinding == nullptr)
             continue;
 
-        const RadientAnimationRegistryEntry& Entry = RegistryState.pEntries[EntryIndex];
-        if (Entry.pAnimation == nullptr)
-            continue;
-
-        for (Uint32 TargetIndex = 0; TargetIndex < Entry.TargetCount; ++TargetIndex)
-        {
-            IRadientSkeletonPose* const pPose = Entry.pTargets[TargetIndex].pPose;
-            if (pPose == nullptr)
-                continue;
-
-            CheckRadientStatus(Entry.pAnimation->Evaluate(m_AnimationTime, pPose, True),
-                               "IRadientSkeletonAnimationAsset::Evaluate");
-        }
+        RadientAnimationEvaluateInfo EvaluateInfo{};
+        EvaluateInfo.Time               = m_AnimationTime;
+        EvaluateInfo.UpdateDerivedState = True;
+        CheckRadientStatus(pBinding->Evaluate(EvaluateInfo),
+                           "IRadientAnimationBinding::Evaluate");
     }
 }
 
 void Radient01_BasicScene::UpdateAnimationControls()
 {
-    if (m_pBoxModel == nullptr)
+    if (m_pAnimationRegistry == nullptr)
         return;
 
-    const RadientSceneAssetDesc& SceneDesc = m_pBoxModel->GetDesc();
-    if (m_SelectedAnimation >= m_AnimationPlaybackBindings.size())
+    const RadientAnimationRegistryState& RegistryState = m_pAnimationRegistry->GetState();
+    if (m_SelectedAnimation >= RegistryState.EntryCount)
         return;
 
     if (!ImGui::CollapsingHeader("Animations", ImGuiTreeNodeFlags_DefaultOpen))
         return;
 
-    const AnimationPlaybackBinding&  SelectedBinding   = m_AnimationPlaybackBindings[m_SelectedAnimation];
-    const RadientSceneAnimationDesc& SelectedAnimation = SceneDesc.pAnimations[SelectedBinding.SceneAnimationIndex];
-    const char* const                PreviewName       = SelectedAnimation.Name[0] != '\0' ? SelectedAnimation.Name : "Unnamed";
+    const RadientAnimationRegistryEntry& SelectedEntry = RegistryState.pEntries[m_SelectedAnimation];
+    if (SelectedEntry.pClip == nullptr)
+        return;
+
+    const RadientAnimationClipDesc& SelectedAnimation = SelectedEntry.pClip->GetDesc();
+    const char* const               PreviewName       = SelectedAnimation.Name[0] != '\0' ? SelectedAnimation.Name : "Unnamed";
     if (ImGui::BeginCombo("Animation", PreviewName))
     {
-        for (Uint32 AnimationIndex = 0; AnimationIndex < static_cast<Uint32>(m_AnimationPlaybackBindings.size()); ++AnimationIndex)
+        for (Uint32 AnimationIndex = 0; AnimationIndex < RegistryState.EntryCount; ++AnimationIndex)
         {
-            const AnimationPlaybackBinding&  Binding   = m_AnimationPlaybackBindings[AnimationIndex];
-            const RadientSceneAnimationDesc& Animation = SceneDesc.pAnimations[Binding.SceneAnimationIndex];
-            const bool                       Selected  = AnimationIndex == m_SelectedAnimation;
-            const char* const                Name      = Animation.Name[0] != '\0' ? Animation.Name : "Unnamed";
+            const RadientAnimationRegistryEntry& Entry = RegistryState.pEntries[AnimationIndex];
+            if (Entry.pClip == nullptr)
+                continue;
+
+            const RadientAnimationClipDesc& Animation = Entry.pClip->GetDesc();
+            const bool                      Selected  = AnimationIndex == m_SelectedAnimation;
+            const char* const               Name      = Animation.Name[0] != '\0' ? Animation.Name : "Unnamed";
             ImGui::PushID(static_cast<int>(AnimationIndex));
             if (ImGui::Selectable(Name, Selected))
             {
