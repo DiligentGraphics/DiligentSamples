@@ -1,7 +1,7 @@
 #include "Structures.fxh"
 
-RWTexture2D<float4/* format=r16f */>    g_HeightMapUAV;
-RWTexture2D<float4/* format=rgba16f */> g_NormalMapUAV;
+VK_IMAGE_FORMAT("r16f")    RWTexture2D<float4/* format=r16f */>    g_HeightMapUAV;
+VK_IMAGE_FORMAT("rgba16f") RWTexture2D<float4/* format=rgba16f */> g_NormalMapUAV;
 
 cbuffer TerrainConstantsCB
 {

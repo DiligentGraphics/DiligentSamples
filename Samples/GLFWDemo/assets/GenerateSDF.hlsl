@@ -4,7 +4,7 @@ SamplerState     g_SrcTex_sampler;
 #if DST_TEXTURE_FORMAT_32F
 RWTexture2D<float /* format=r32f */> g_DstTex;
 #else
-RWTexture2D<float /* format=r16f */> g_DstTex;
+VK_IMAGE_FORMAT("r16f") RWTexture2D<float /* format=r16f */> g_DstTex;
 #endif
 
 bool ReadWallFlag(float2 uv)
