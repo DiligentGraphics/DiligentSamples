@@ -557,9 +557,8 @@ void GLTFViewer::CreateGLTFRenderer()
 
     RendererCI.EnableClearCoat = true;
     RendererCI.EnableSheen     = true;
-    // Dawn only allows 16 textures in a shader, so disable iridescence and transmission.
+    // Disable iridescence to stay within Dawn's 16-texture limit.
     RendererCI.EnableIridescence     = !m_pDevice->GetDeviceInfo().IsWebGPUDevice();
-    RendererCI.EnableTransmission    = !m_pDevice->GetDeviceInfo().IsWebGPUDevice();
     RendererCI.EnableAnisotropy      = true;
     RendererCI.FrontCounterClockwise = true;
     RendererCI.PackMatrixRowMajor    = true;
@@ -572,11 +571,10 @@ void GLTFViewer::CreateGLTFRenderer()
     m_RenderParams.Flags =
         GLTF_PBR_Renderer::PSO_FLAG_DEFAULT |
         GLTF_PBR_Renderer::PSO_FLAG_ENABLE_CLEAR_COAT |
-        GLTF_PBR_Renderer::PSO_FLAG_ALL_TEXTURES |
+        (GLTF_PBR_Renderer::PSO_FLAG_ALL_TEXTURES & ~GLTF_PBR_Renderer::PSO_FLAG_USE_TRANSMISSION_MAP) |
         GLTF_PBR_Renderer::PSO_FLAG_ENABLE_SHEEN |
         GLTF_PBR_Renderer::PSO_FLAG_ENABLE_ANISOTROPY |
         GLTF_PBR_Renderer::PSO_FLAG_ENABLE_IRIDESCENCE |
-        GLTF_PBR_Renderer::PSO_FLAG_ENABLE_TRANSMISSION |
         GLTF_PBR_Renderer::PSO_FLAG_ENABLE_VOLUME |
         GLTF_PBR_Renderer::PSO_FLAG_ENABLE_TEXCOORD_TRANSFORM;
     if (m_bUseResourceCache)
@@ -1032,7 +1030,6 @@ void GLTFViewer::UpdateUI()
                 {GLTF_PBR_Renderer::DebugViewType::Iridescence, "Iridescence"},
                 {GLTF_PBR_Renderer::DebugViewType::IridescenceFactor, "Iridescence Factor"},
                 {GLTF_PBR_Renderer::DebugViewType::IridescenceThickness, "Iridescence Thickness"},
-                {GLTF_PBR_Renderer::DebugViewType::Transmission, "Transmission"},
                 {GLTF_PBR_Renderer::DebugViewType::Thickness, "Volume Thickness"},
             };
             static_assert(static_cast<size_t>(GLTF_PBR_Renderer::DebugViewType::NumDebugViews) == 37, "Did you add a new debug view mode? You may want to handle it here");
@@ -1070,7 +1067,6 @@ void GLTFViewer::UpdateUI()
             FeatureCheckbox("Sheen", GLTF_PBR_Renderer::PSO_FLAG_ENABLE_SHEEN);
             FeatureCheckbox("Anisotropy", GLTF_PBR_Renderer::PSO_FLAG_ENABLE_ANISOTROPY);
             FeatureCheckbox("Iridescence", GLTF_PBR_Renderer::PSO_FLAG_ENABLE_IRIDESCENCE);
-            FeatureCheckbox("Transmission", GLTF_PBR_Renderer::PSO_FLAG_ENABLE_TRANSMISSION);
             FeatureCheckbox("Volume", GLTF_PBR_Renderer::PSO_FLAG_ENABLE_VOLUME);
             FeatureCheckbox("Color map", GLTF_PBR_Renderer::PSO_FLAG_USE_COLOR_MAP);
             FeatureCheckbox("Normal map", GLTF_PBR_Renderer::PSO_FLAG_USE_NORMAL_MAP);
@@ -1096,10 +1092,6 @@ void GLTFViewer::UpdateUI()
                 ImGui::ScopedDisabler Disable{(m_RenderParams.Flags & GLTF_PBR_Renderer::PSO_FLAG_ENABLE_IRIDESCENCE) == 0, 0.5f};
                 FeatureCheckbox("Iridescence map", GLTF_PBR_Renderer::PSO_FLAG_USE_IRIDESCENCE_MAP);
                 FeatureCheckbox("Iridescence thickness map", GLTF_PBR_Renderer::PSO_FLAG_USE_IRIDESCENCE_THICKNESS_MAP);
-            }
-            {
-                ImGui::ScopedDisabler Disable{(m_RenderParams.Flags & GLTF_PBR_Renderer::PSO_FLAG_ENABLE_TRANSMISSION) == 0, 0.5f};
-                FeatureCheckbox("Transmission map", GLTF_PBR_Renderer::PSO_FLAG_USE_TRANSMISSION_MAP);
             }
             {
                 ImGui::ScopedDisabler Disable{(m_RenderParams.Flags & GLTF_PBR_Renderer::PSO_FLAG_ENABLE_VOLUME) == 0, 0.5f};
