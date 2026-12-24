@@ -2,6 +2,9 @@ name: Android build
 
 on: [push, pull_request]
 
+env:
+  ANDROID_NDK_VERSION: 30.0.16248370
+
 jobs:
   build:
     runs-on: ubuntu-26.04
@@ -19,10 +22,10 @@ jobs:
 
     steps:
     - name: Clean Disk
-      uses: DiligentGraphics/github-action/clean-disk-ubuntu@v42
+      uses: DiligentGraphics/github-action/clean-disk-ubuntu@v43
 
     - name: Checkout
-      uses: DiligentGraphics/github-action/checkout@v42
+      uses: DiligentGraphics/github-action/checkout@v43
 
     - name: Create CMake
       if: success()
@@ -34,7 +37,7 @@ jobs:
 
     - name: Set up build environment
       if: success()
-      uses: DiligentGraphics/github-action/setup-build-env@v42
+      uses: DiligentGraphics/github-action/setup-build-env@v43
       with:
         platform: Android
 

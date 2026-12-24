@@ -38,17 +38,17 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: DiligentGraphics/github-action/checkout@v42
+      uses: DiligentGraphics/github-action/checkout@v43
 
     - name: Set up build environment
       if:   success()
-      uses: DiligentGraphics/github-action/setup-build-env@v42
+      uses: DiligentGraphics/github-action/setup-build-env@v43
       with:
         platform: Web
 
     - name: Configure CMake
       if:   success()
-      uses: DiligentGraphics/github-action/configure-cmake@v42
+      uses: DiligentGraphics/github-action/configure-cmake@v43
       with:
         build-type: ${{ matrix.build_type }}
         cmake-args: "${{ matrix.cmake_args }}"
@@ -56,11 +56,11 @@ jobs:
     - name: Build
       id: build
       if:   success()
-      uses: DiligentGraphics/github-action/build@v42
+      uses: DiligentGraphics/github-action/build@v43
 
     - name: Test sample captures in Chrome
       if: ${{ !cancelled() && runner.os == 'Linux' && steps.build.outcome == 'success' }}
       timeout-minutes: 30
-      uses: DiligentGraphics/github-action/run-sample-browser-tests@v42
+      uses: DiligentGraphics/github-action/run-sample-browser-tests@v43
       with:
         artifact-name: SamplesChrome-WebGPU-${{matrix.build_type}}
