@@ -31,17 +31,13 @@ cbuffer cbConstants
 // Gets the surface reflectance info from the material attributes
 SurfaceReflectanceInfo GetReflectanceInfo(Material Mat)
 {
-    float3 f0 = float3(0.04, 0.04, 0.04);
-
     SurfaceReflectanceInfo SrfInfo;
     SrfInfo.PerceptualRoughness = Mat.Roughness;
-    SrfInfo.DiffuseColor        = Mat.BaseColor.rgb * (float3(1.0, 1.0, 1.0) - f0) * (1.0 - Mat.Metallic);
-    SrfInfo.Reflectance0        = lerp(f0, Mat.BaseColor.rgb, Mat.Metallic);
-
-    float reflectance = max(max(SrfInfo.Reflectance0.r, SrfInfo.Reflectance0.g), SrfInfo.Reflectance0.b);
-    // Anything less than 2% is physically impossible and is instead considered to be shadowing. Compare to "Real-Time-Rendering" 4th editon on page 325.
-    SrfInfo.Reflectance90 = clamp(reflectance * 50.0, 0.0, 1.0) * float3(1.0, 1.0, 1.0);
-
+    SrfInfo.DiffuseColor        = Mat.BaseColor.rgb * (1.0 - Mat.Metallic);
+    SrfInfo.DielectricF0        = float3(0.04, 0.04, 0.04);
+    SrfInfo.DielectricF90       = 1.0;
+    SrfInfo.Reflectance0        = lerp(SrfInfo.DielectricF0, Mat.BaseColor.rgb, Mat.Metallic);
+    SrfInfo.Reflectance90       = float3(1.0, 1.0, 1.0);
     return SrfInfo;
 }
 
@@ -99,18 +95,17 @@ BRDFSamplingAttribs ImportanceSampleSmithGGX(HitInfo Hit, float3 View, float3 rn
         SampleDirectionCosineHemisphere(Hit.Normal, rnd3.xy, Sample.Dir, Sample.Prob);
         Sample.Prob *= DiffuseProb;
 
-        float3 H     = normalize(View + Sample.Dir);
-        float  HdotV = dot(H, View);
-        float3 F     = SchlickReflection(HdotV, SrfInfo.Reflectance0, SrfInfo.Reflectance90);
+        float3 H           = normalize(View + Sample.Dir);
+        float  LayerWeight = GetDielectricLayerWeight(SrfInfo, dot_sat(H, View));
 
-        // BRDF        = DiffuseColor / PI
+        // BRDF        = LayerWeight * DiffuseColor / PI
         // DirProb     = CosTheta / PI
-        // Reflectance = (1.0 - F) * BRDF * CosTheta / (DirProb * DiffuseProb)
+        // Reflectance = BRDF * CosTheta / (DirProb * DiffuseProb)
 #if OPTIMIZED_BRDF_REFLECTANCE
-        Sample.Reflectance = (1.0 - F) * SrfInfo.DiffuseColor / DiffuseProb;
+        Sample.Reflectance = LayerWeight * SrfInfo.DiffuseColor / DiffuseProb;
 #else
         float CosTheta = dot(Hit.Normal, Sample.Dir);
-        Sample.Reflectance = (1.0 - F) * LambertianDiffuse(SrfInfo.DiffuseColor) * CosTheta / Sample.Prob;
+        Sample.Reflectance = LayerWeight * LambertianDiffuse(SrfInfo.DiffuseColor) * CosTheta / Sample.Prob;
 #endif
     }
     else

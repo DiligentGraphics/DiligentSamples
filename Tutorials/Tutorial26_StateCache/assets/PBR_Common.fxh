@@ -165,6 +165,10 @@ float SmithGGXMasking(float NdotV, float AlphaRoughness)
 }
 
 
+// Approximate the delta distribution at zero roughness with a finite GGX lobe.
+// Clamping each axis keeps both NDF denominators positive without clipping the peak.
+#define GGX_MIN_ALPHA_ROUGHNESS 1e-3
+
 // The following equation(s) model the distribution of microfacet normals across the area being drawn (aka D())
 // Implementation from "Average Irregularity Representation of a Roughened Surface for Ray Reflection" by T. S. Trowbridge, and K. P. Reitz
 // Follows the distribution function recommended in the SIGGRAPH 2013 course notes from EPIC Games, Equation 3.
@@ -173,14 +177,13 @@ float NormalDistribution_GGX(float NdotH, float AlphaRoughness)
     // "Sampling the GGX Distribution of Visible Normals" (2018) by Eric Heitz - eq. (1)
     // https://jcgt.org/published/0007/04/01/
 
-    // Make sure we reasonably handle AlphaRoughness == 0
-    // (which corresponds to delta function)
-    AlphaRoughness = max(AlphaRoughness, 1e-3);
+    AlphaRoughness = max(AlphaRoughness, GGX_MIN_ALPHA_ROUGHNESS);
 
     float a2  = AlphaRoughness * AlphaRoughness;
     float nh2 = NdotH * NdotH;
-    float f   = nh2 * a2 + (1.0 - nh2);
-    return a2 / max(PI * f * f, 1e-9);
+    // FXC can regroup nh2 * a2 + (1 - nh2) as (nh2 * a2 - nh2) + 1, losing precision near the peak.
+    float f = lerp(a2, 1.0, saturate(1.0 - nh2));
+    return a2 / (PI * f * f);
 }
 
 // https://google.github.io/filament/Filament.md.html#materialsystem/anisotropicmodel
@@ -190,10 +193,12 @@ float NormalDistribution_GGX_Anisotropic(float  NdotH,
                                          float  AlphaRoughnessT,
                                          float  AlphaRoughnessB)
 {
+    AlphaRoughnessT = max(AlphaRoughnessT, GGX_MIN_ALPHA_ROUGHNESS);
+    AlphaRoughnessB = max(AlphaRoughnessB, GGX_MIN_ALPHA_ROUGHNESS);
+
     float  a2 = AlphaRoughnessT * AlphaRoughnessB;
     float3 v  = float3(AlphaRoughnessB * TdotH, AlphaRoughnessT * BdotH, a2 * NdotH);
-    float  v2 = dot(v, v);
-    float  w2 = a2 / max(v2, 1e-6);
+    float  w2 = a2 / dot(v, v);
     return a2 * w2 * w2 * (1.0 / PI);
 }
 
@@ -349,20 +354,65 @@ AngularInfo GetAngularInfo(float3 PointToLight, float3 Normal, float3 View)
     return info;
 }
 
+float MaxComponent(float3 Value)
+{
+    return max(max(Value.r, Value.g), Value.b);
+}
+
+/// Use the strongest reflection channel to avoid tinting the underlying layer.
+float GetUnreflectedEnergy(float3 Reflectance, float Scale)
+{
+    return 1.0 - MaxComponent(Reflectance) * Scale;
+}
+
 struct SurfaceReflectanceInfo
 {
     float  PerceptualRoughness;
     float3 Reflectance0;
     float3 Reflectance90;
+    // Diffuse albedo before directional Fresnel attenuation.
     float3 DiffuseColor;
+    // Only the dielectric part of the material attenuates its diffuse and transmitted light.
+    float3 DielectricF0;
+    float  DielectricF90;
 #if ENABLE_IRIDESCENCE
+    float3 DielectricIridescenceFresnel;
     // Effective view-dependent iridescence Fresnel used by direct and image-based lighting.
     float3 IridescenceFresnel;
     float  IridescenceFactor;
 #endif
 };
 
-// BRDF with Lambertian diffuse term and Smith-GGX specular term.
+float GetDielectricLayerWeight(in SurfaceReflectanceInfo SrfInfo, float VdotH)
+{
+#if ENABLE_IRIDESCENCE
+    // The strongest channel may change when blending the two Fresnel responses.
+    float3 F = SchlickReflection(VdotH, SrfInfo.DielectricF0, SrfInfo.DielectricF90.xxx);
+    F = lerp(F, SrfInfo.DielectricIridescenceFresnel, SrfInfo.IridescenceFactor);
+    return saturate(GetUnreflectedEnergy(F, 1.0));
+#else
+    // All channels share F90, so the largest F0 gives the strongest reflection at every angle.
+    return saturate(1.0 - SchlickReflection(VdotH, MaxComponent(SrfInfo.DielectricF0), SrfInfo.DielectricF90));
+#endif
+}
+
+// Isotropic and anisotropic GGX use the same Fresnel and Lambertian diffuse terms.
+void EvaluateGGX_BRDF(in  SurfaceReflectanceInfo SrfInfo,
+                      in  float                  VdotH,
+                      in  float                  D,
+                      in  float                  Vis,
+                      out float3                 DiffuseContrib,
+                      out float3                 SpecContrib)
+{
+    float3 F = SchlickReflection(VdotH, SrfInfo.Reflectance0, SrfInfo.Reflectance90);
+#if ENABLE_IRIDESCENCE
+    F = lerp(F, SrfInfo.IridescenceFresnel, SrfInfo.IridescenceFactor);
+#endif
+
+    DiffuseContrib = GetDielectricLayerWeight(SrfInfo, VdotH) * LambertianDiffuse(SrfInfo.DiffuseColor);
+    SpecContrib    = F * Vis * D;
+}
+
 void SmithGGX_BRDF(in float3                 PointToLight,
                    in float3                 Normal,
                    in float3                 View,
@@ -392,13 +442,8 @@ void SmithGGX_BRDF(in float3                 PointToLight,
         float  AlphaRoughness = SrfInfo.PerceptualRoughness * SrfInfo.PerceptualRoughness;
         float  D   = NormalDistribution_GGX(angularInfo.NdotH, AlphaRoughness);
         float  Vis = SmithGGXVisibilityCorrelated(angularInfo.NdotL, angularInfo.NdotV, AlphaRoughness);
-        float3 F   = SchlickReflection(angularInfo.VdotH, SrfInfo.Reflectance0, SrfInfo.Reflectance90);
-#if ENABLE_IRIDESCENCE
-        F = lerp(F, SrfInfo.IridescenceFresnel, SrfInfo.IridescenceFactor);
-#endif
 
-        DiffuseContrib = (1.0 - F) * LambertianDiffuse(SrfInfo.DiffuseColor);
-        SpecContrib    = F * Vis * D;
+        EvaluateGGX_BRDF(SrfInfo, angularInfo.VdotH, D, Vis, DiffuseContrib, SpecContrib);
     }
 }
 
@@ -419,7 +464,8 @@ void SmithGGX_BRDF_Anisotropic(in float3                 PointToLight,
     DiffuseContrib = float3(0.0, 0.0, 0.0);
     SpecContrib    = float3(0.0, 0.0, 0.0);
     NdotL          = angularInfo.NdotL;
-    if (angularInfo.NdotL > 0.0 || angularInfo.NdotV > 0.0)
+    // A back-facing light contributes nothing and can have an undefined half-vector (L = -V).
+    if (NdotL > 0.0)
     {
         float TdotH = dot(Tangent, angularInfo.H);
         float BdotH = dot(Bitangent, angularInfo.H);
@@ -445,13 +491,7 @@ void SmithGGX_BRDF_Anisotropic(in float3                 PointToLight,
             AlphaRoughnessT,
             AlphaRoughnessB);
         
-        float3 F = SchlickReflection(angularInfo.VdotH, SrfInfo.Reflectance0, SrfInfo.Reflectance90);
-#if ENABLE_IRIDESCENCE
-        F = lerp(F, SrfInfo.IridescenceFresnel, SrfInfo.IridescenceFactor);
-#endif
-
-        DiffuseContrib = (1.0 - F) * LambertianDiffuse(SrfInfo.DiffuseColor);
-        SpecContrib    = F * Vis * D;
+        EvaluateGGX_BRDF(SrfInfo, angularInfo.VdotH, D, Vis, DiffuseContrib, SpecContrib);
     }
 }
 
