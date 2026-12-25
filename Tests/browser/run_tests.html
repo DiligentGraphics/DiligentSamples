@@ -41,21 +41,11 @@ try {
         reference = new Uint8Array(await response.arrayBuffer());
     }
     if (config.mode === "wgpu") {
-        if (!navigator.gpu) throw new Error("WebGPU is unavailable.");
-        let adapter;
-        for (let attempt = 0; attempt < 20 && !adapter; ++attempt) {
-            adapter = await navigator.gpu.requestAdapter({forceFallbackAdapter: true});
-            if (!adapter) await new Promise(resolve => setTimeout(resolve, 250));
-        }
-        if (!adapter) throw new Error("No software WebGPU adapter is available.");
-        environment.adapter = {vendor: adapter.info.vendor, architecture: adapter.info.architecture,
-                               description: adapter.info.description};
-        log("WebGPU adapter:", JSON.stringify(environment.adapter));
-        const requiredLimits = {};
-        for (const name in adapter.limits) {
-            if (typeof adapter.limits[name] === "number") requiredLimits[name] = adapter.limits[name];
-        }
-        device = await adapter.requestDevice({requiredFeatures: Array.from(adapter.features), requiredLimits});
+        const {requestSoftwareDevice} = await import(`${base}/webgpu.mjs`);
+        device = await requestSoftwareDevice(log, info => {
+            environment.adapter = info;
+            log("WebGPU adapter:", JSON.stringify(info));
+        });
         device.addEventListener("uncapturederror", event => fail(event.error));
         device.lost.then(info => { if (info.reason !== "destroyed") fail(info.message); });
     }

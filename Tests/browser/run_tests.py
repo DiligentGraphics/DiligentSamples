@@ -112,7 +112,9 @@ def run(args):
                 self.end_headers()
                 self.wfile.write(state["page"])
                 return
-            if path == "/reference":
+            if path == "/webgpu.mjs":
+                file = HERE.parents[2] / "DiligentCore/Tests/TestFramework/browser/webgpu.mjs"
+            elif path == "/reference":
                 file = state["reference"]
             elif path.startswith("/module/"):
                 directory = state["module"].parent.resolve()
@@ -127,7 +129,8 @@ def run(args):
                 self.send_error(404)
                 return
             self.send_response(200)
-            self.send_header("Content-Type", {".js": "text/javascript", ".wasm": "application/wasm",
+            self.send_header("Content-Type", {".js": "text/javascript", ".mjs": "text/javascript",
+                                              ".wasm": "application/wasm",
                                               ".png": "image/png"}.get(file.suffix, "application/octet-stream"))
             self.send_header("Content-Length", str(file.stat().st_size))
             self.end_headers()
