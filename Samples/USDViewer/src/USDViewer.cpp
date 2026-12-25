@@ -348,7 +348,6 @@ void USDViewer::LoadStage()
     DelegateCI.AllowHotShaderReload   = m_EnableHotShaderReload;
     DelegateCI.AsyncShaderCompilation = true;
     DelegateCI.AsyncTextureLoading    = m_AsyncTextureLoading;
-    DelegateCI.PackVertexNormals      = true;
     DelegateCI.PackVertexPositions    = true;
     DelegateCI.PackVertexColors       = true;
     DelegateCI.TextureLoadBudget      = Uint64{1024} << Uint64{20};
