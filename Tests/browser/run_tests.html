@@ -8,7 +8,6 @@ const config = CONFIG_JSON;
 const base = `/case/${config.id}`;
 const environment = {browser: navigator.userAgent, cores: navigator.hardwareConcurrency};
 let reported = false;
-let device;
 const errors = [];
 function post(path, value) {
     // Synchronous logging keeps native diagnostics ordered and visible even if
@@ -40,18 +39,8 @@ try {
         if (!response.ok) throw new Error("Missing reference PNG. Generate browser goldens explicitly before comparison.");
         reference = new Uint8Array(await response.arrayBuffer());
     }
-    if (config.mode === "wgpu") {
-        const {requestSoftwareDevice} = await import(`${base}/webgpu.mjs`);
-        device = await requestSoftwareDevice(log, info => {
-            environment.adapter = info;
-            log("WebGPU adapter:", JSON.stringify(info));
-        });
-        device.addEventListener("uncapturederror", event => fail(event.error));
-        device.lost.then(info => { if (info.reason !== "destroyed") fail(info.message); });
-    }
     globalThis.Module = {
         canvas: document.getElementById("canvas"),
-        preinitializedWebGPUDevice: device,
         arguments: config.arguments,
         locateFile: name => `${base}/module/${name}`,
         print: log, printErr: log, onAbort: fail,
@@ -71,6 +60,16 @@ try {
             } catch (error) { fail(error); }
         },
     };
+    if (config.mode === "wgpu") {
+        const {initializeWebGPUTest} = await import(`${base}/webgpu.mjs`);
+        await initializeWebGPUTest(Module, {
+            log, fail, isReported: () => reported,
+            reportAdapter(info) {
+                environment.adapter = info;
+                log("WebGPU adapter:", JSON.stringify(info));
+            },
+        });
+    }
     const script = document.createElement("script");
     script.src = `${base}/module/${config.module}`;
     script.onerror = () => fail("Unable to load the sample module.");
