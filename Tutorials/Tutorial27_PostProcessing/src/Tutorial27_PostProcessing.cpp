@@ -585,21 +585,30 @@ void Tutorial27_PostProcessing::PrepareResources()
     else
         m_ShaderSettings->PostFXFeatureFlags &= ~PostFXContext::FEATURE_FLAG_TEMPORAL_UPSCALING;
 
-    m_PostFXContext->PrepareResources(m_pDevice, m_PostFXFrameDesc, m_ShaderSettings->PostFXFeatureFlags);
+    const bool UseSSR  = m_ShaderSettings->SSRStrength > 0.0f;
+    const bool UseSSAO = m_ShaderSettings->SSAOStrength > 0.0f;
+    const bool UseTAA  = m_ShaderSettings->TAAEnabled && !m_ShaderSettings->IsTemporalUpscaling();
 
-    if (m_ShaderSettings->SSRStrength > 0.0)
+    const PostFXContext::RESOURCE_FLAGS RequiredResources =
+        (UseSSR ? ScreenSpaceReflection::GetRequiredResources() : PostFXContext::RESOURCE_NONE) |
+        (UseSSAO ? ScreenSpaceAmbientOcclusion::GetRequiredResources() : PostFXContext::RESOURCE_NONE) |
+        (UseTAA ? TemporalAntiAliasing::GetRequiredResources() : PostFXContext::RESOURCE_NONE) |
+        (m_ShaderSettings->BloomEnabled ? Bloom::GetRequiredResources() : PostFXContext::RESOURCE_NONE);
+    m_PostFXContext->PrepareResources(m_pDevice, m_PostFXFrameDesc, m_ShaderSettings->PostFXFeatureFlags, RequiredResources);
+
+    if (UseSSR)
     {
         ScreenSpaceReflection::FEATURE_FLAGS ActiveFeatures = m_ShaderSettings->SSRFeatureFlags;
         m_ScreenSpaceReflection->PrepareResources(m_pDevice, m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
     }
 
-    if (m_ShaderSettings->SSAOStrength > 0.0)
+    if (UseSSAO)
     {
         ScreenSpaceAmbientOcclusion::FEATURE_FLAGS ActiveFeatures = m_ShaderSettings->SSAOFeatureFlags;
         m_ScreenSpaceAmbientOcclusion->PrepareResources(m_pDevice, m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
     }
 
-    if (m_ShaderSettings->TAAEnabled)
+    if (UseTAA)
     {
         TemporalAntiAliasing::FEATURE_FLAGS ActiveFeatures = m_ShaderSettings->TAAFeatureFlags;
         m_TemporalAntiAliasing->PrepareResources(m_pDevice, m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
