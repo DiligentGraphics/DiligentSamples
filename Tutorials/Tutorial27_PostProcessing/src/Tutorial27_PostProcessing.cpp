@@ -387,6 +387,7 @@ void Tutorial27_PostProcessing::Update(double CurrTime, double ElapsedTime, bool
     float2 Resolution = float2{static_cast<float>(m_PostFXFrameDesc.Width), static_cast<float>(m_PostFXFrameDesc.Height)};
 
     HLSL::CameraAttribs& CurrCamAttribs{m_CameraAttribs[CurrFrameIdx]};
+    CurrCamAttribs.uiFrameIndex   = m_PostFXFrameDesc.Index;
     CurrCamAttribs.f4ViewportSize = float4{Resolution.x, Resolution.y, 1.f / Resolution.x, 1.f / Resolution.y};
     CurrCamAttribs.mView          = CameraView;
     CurrCamAttribs.mProj          = CameraProj;
