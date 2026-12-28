@@ -591,7 +591,7 @@ void Tutorial27_PostProcessing::PrepareResources()
 
     const PostFXContext::RESOURCE_FLAGS RequiredResources =
         (UseSSR ? ScreenSpaceReflection::GetRequiredResources() : PostFXContext::RESOURCE_NONE) |
-        (UseSSAO ? ScreenSpaceAmbientOcclusion::GetRequiredResources() : PostFXContext::RESOURCE_NONE) |
+        (UseSSAO ? ScreenSpaceAmbientOcclusion::GetRequiredResources(m_ShaderSettings->SSAOFeatureFlags) : PostFXContext::RESOURCE_NONE) |
         (UseTAA ? TemporalAntiAliasing::GetRequiredResources() : PostFXContext::RESOURCE_NONE) |
         (m_ShaderSettings->BloomEnabled ? Bloom::GetRequiredResources() : PostFXContext::RESOURCE_NONE);
     m_PostFXContext->PrepareResources(m_pDevice, m_PostFXFrameDesc, m_ShaderSettings->PostFXFeatureFlags, RequiredResources);
