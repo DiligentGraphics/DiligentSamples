@@ -759,8 +759,9 @@ void GLTFViewer::Initialize(const SampleInitInfo& InitInfo)
     CrateBoundBoxRenderer();
     CreateVectorFieldRenderer();
     PostFXContext::CreateInfo PostFXCtxCI;
+    PostFXCtxCI.pDevice            = m_pDevice;
     PostFXCtxCI.PackMatrixRowMajor = true;
-    m_PostFXContext                = std::make_unique<PostFXContext>(m_pDevice, PostFXCtxCI);
+    m_PostFXContext                = std::make_unique<PostFXContext>(PostFXCtxCI);
     m_SSR                          = std::make_unique<ScreenSpaceReflection>(m_pDevice, ScreenSpaceReflection::CreateInfo{});
 
     m_LightDirection = normalize(float3(0.5f, 0.6f, -0.2f));
@@ -1181,9 +1182,9 @@ void GLTFViewer::Render()
         FrameDesc.Index  = m_CurrentFrameNumber;
         FrameDesc.Width  = SCDesc.Width;
         FrameDesc.Height = SCDesc.Height;
-        m_PostFXContext->PrepareResources(m_pDevice, FrameDesc, PostFXContext::FEATURE_FLAG_NONE);
+        m_PostFXContext->PrepareResources(FrameDesc, PostFXContext::FEATURE_FLAG_NONE);
 
-        m_SSR->PrepareResources(m_pDevice, m_pImmediateContext, m_PostFXContext.get(), ScreenSpaceReflection::FEATURE_FLAG_NONE);
+        m_SSR->PrepareResources(m_pImmediateContext, m_PostFXContext.get(), ScreenSpaceReflection::FEATURE_FLAG_NONE);
 
         m_GBuffer->Resize(m_pDevice, SCDesc.Width, SCDesc.Height);
 
@@ -1398,7 +1399,6 @@ void GLTFViewer::Render()
         ITextureView* pPrevDepthSRV = m_GBuffer->GetBuffer((m_CurrentFrameNumber & 0x01) ? GBUFFER_RT_DEPTH0 : GBUFFER_RT_DEPTH1)->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE);
         {
             PostFXContext::RenderAttributes PostFXAttibs;
-            PostFXAttibs.pDevice             = m_pDevice;
             PostFXAttibs.pDeviceContext      = m_pImmediateContext;
             PostFXAttibs.pCameraAttribsCB    = m_FrameAttribsCB;
             PostFXAttibs.pCurrDepthBufferSRV = pCurrDepthSRV;
@@ -1413,7 +1413,6 @@ void GLTFViewer::Render()
             SSRAttribs.IsRoughnessPerceptual = true;
 
             ScreenSpaceReflection::RenderAttributes SSRRenderAttribs{};
-            SSRRenderAttribs.pDevice            = m_pDevice;
             SSRRenderAttribs.pDeviceContext     = m_pImmediateContext;
             SSRRenderAttribs.pPostFXContext     = m_PostFXContext.get();
             SSRRenderAttribs.pColorBufferSRV    = m_GBuffer->GetBuffer(GBUFFER_RT_RADIANCE)->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE);

@@ -241,7 +241,12 @@ void Tutorial27_PostProcessing::Initialize(const SampleInitInfo& InitInfo)
         LoadEnvironmentMap("textures/papermill.ktx");
     }
 
-    m_PostFXContext               = std::make_unique<PostFXContext>(m_pDevice, PostFXContext::CreateInfo{true, true});
+    PostFXContext::CreateInfo PostFXCtxCI;
+    PostFXCtxCI.pDevice             = m_pDevice;
+    PostFXCtxCI.EnableAsyncCreation = true;
+    PostFXCtxCI.PackMatrixRowMajor  = true;
+
+    m_PostFXContext               = std::make_unique<PostFXContext>(PostFXCtxCI);
     m_TemporalAntiAliasing        = std::make_unique<TemporalAntiAliasing>(m_pDevice, TemporalAntiAliasing::CreateInfo{true});
     m_ScreenSpaceReflection       = std::make_unique<ScreenSpaceReflection>(m_pDevice, ScreenSpaceReflection::CreateInfo{true});
     m_ScreenSpaceAmbientOcclusion = std::make_unique<ScreenSpaceAmbientOcclusion>(m_pDevice, ScreenSpaceAmbientOcclusion::CreateInfo{true});
@@ -591,34 +596,34 @@ void Tutorial27_PostProcessing::PrepareResources()
     const bool UseTAA  = m_ShaderSettings->TAAEnabled && !m_ShaderSettings->IsTemporalUpscaling();
 
     const PostFXContext::RESOURCE_FLAGS RequiredResources =
-        (UseSSR ? ScreenSpaceReflection::GetRequiredResources() : PostFXContext::RESOURCE_NONE) |
+        (UseSSR ? ScreenSpaceReflection::GetRequiredResources(m_ShaderSettings->SSRFeatureFlags) : PostFXContext::RESOURCE_NONE) |
         (UseSSAO ? ScreenSpaceAmbientOcclusion::GetRequiredResources(m_ShaderSettings->SSAOFeatureFlags) : PostFXContext::RESOURCE_NONE) |
         (UseTAA ? TemporalAntiAliasing::GetRequiredResources() : PostFXContext::RESOURCE_NONE) |
         (m_ShaderSettings->BloomEnabled ? Bloom::GetRequiredResources() : PostFXContext::RESOURCE_NONE);
-    m_PostFXContext->PrepareResources(m_pDevice, m_PostFXFrameDesc, m_ShaderSettings->PostFXFeatureFlags, RequiredResources);
+    m_PostFXContext->PrepareResources(m_PostFXFrameDesc, m_ShaderSettings->PostFXFeatureFlags, RequiredResources);
 
     if (UseSSR)
     {
         ScreenSpaceReflection::FEATURE_FLAGS ActiveFeatures = m_ShaderSettings->SSRFeatureFlags;
-        m_ScreenSpaceReflection->PrepareResources(m_pDevice, m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
+        m_ScreenSpaceReflection->PrepareResources(m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
     }
 
     if (UseSSAO)
     {
         ScreenSpaceAmbientOcclusion::FEATURE_FLAGS ActiveFeatures = m_ShaderSettings->SSAOFeatureFlags;
-        m_ScreenSpaceAmbientOcclusion->PrepareResources(m_pDevice, m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
+        m_ScreenSpaceAmbientOcclusion->PrepareResources(m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
     }
 
     if (UseTAA)
     {
         TemporalAntiAliasing::FEATURE_FLAGS ActiveFeatures = m_ShaderSettings->TAAFeatureFlags;
-        m_TemporalAntiAliasing->PrepareResources(m_pDevice, m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
+        m_TemporalAntiAliasing->PrepareResources(m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
     }
 
     if (m_ShaderSettings->BloomEnabled)
     {
         Bloom::FEATURE_FLAGS ActiveFeatures = m_ShaderSettings->BloomFeatureFlags;
-        m_Bloom->PrepareResources(m_pDevice, m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
+        m_Bloom->PrepareResources(m_pImmediateContext, m_PostFXContext.get(), ActiveFeatures);
     }
 
     // Resize G-Buffer when rendering resolution changes
@@ -777,7 +782,6 @@ void Tutorial27_PostProcessing::ComputePostFX()
 
     {
         PostFXContext::RenderAttributes PostFXAttibs;
-        PostFXAttibs.pDevice             = m_pDevice;
         PostFXAttibs.pDeviceContext      = m_pImmediateContext;
         PostFXAttibs.pCameraAttribsCB    = m_Resources[RESOURCE_IDENTIFIER_CAMERA_CONSTANT_BUFFER].AsBuffer();
         PostFXAttibs.pCurrDepthBufferSRV = m_Resources[RESOURCE_IDENTIFIER_DEPTH0 + CurrFrameIdx].GetTextureSRV();
@@ -794,7 +798,6 @@ void Tutorial27_PostProcessing::ComputeSSR()
         const Uint32 CurrFrameIdx = (m_CurrentFrameNumber + 0x0) & 0x1;
 
         ScreenSpaceReflection::RenderAttributes SSRRenderAttribs{};
-        SSRRenderAttribs.pDevice            = m_pDevice;
         SSRRenderAttribs.pDeviceContext     = m_pImmediateContext;
         SSRRenderAttribs.pPostFXContext     = m_PostFXContext.get();
         SSRRenderAttribs.pColorBufferSRV    = m_Resources[RESOURCE_IDENTIFIER_SSR_SOURCE_COLOR].GetTextureSRV();
@@ -814,7 +817,6 @@ void Tutorial27_PostProcessing::ComputeSSAO()
         const Uint32 CurrFrameIdx = (m_CurrentFrameNumber + 0x0) & 0x1;
 
         ScreenSpaceAmbientOcclusion::RenderAttributes SSAORenderAttribs{};
-        SSAORenderAttribs.pDevice          = m_pDevice;
         SSAORenderAttribs.pDeviceContext   = m_pImmediateContext;
         SSAORenderAttribs.pPostFXContext   = m_PostFXContext.get();
         SSAORenderAttribs.pDepthBufferSRV  = m_Resources[RESOURCE_IDENTIFIER_DEPTH0 + CurrFrameIdx].GetTextureSRV();
@@ -899,7 +901,6 @@ void Tutorial27_PostProcessing::ComputeTAA()
     const Uint32 CurrFrameIdx = (m_CurrentFrameNumber + 0x0) & 0x1;
 
     TemporalAntiAliasing::RenderAttributes TAARenderAttribs{};
-    TAARenderAttribs.pDevice         = m_pDevice;
     TAARenderAttribs.pDeviceContext  = m_pImmediateContext;
     TAARenderAttribs.pPostFXContext  = m_PostFXContext.get();
     TAARenderAttribs.pColorBufferSRV = m_Resources[RESOURCE_IDENTIFIER_RADIANCE0 + CurrFrameIdx].GetTextureSRV();
@@ -910,7 +911,6 @@ void Tutorial27_PostProcessing::ComputeTAA()
 void Tutorial27_PostProcessing::ComputeBloom(ITextureView* pColorBufferSRV)
 {
     Bloom::RenderAttributes BloomRenderAttribs{};
-    BloomRenderAttribs.pDevice         = m_pDevice;
     BloomRenderAttribs.pDeviceContext  = m_pImmediateContext;
     BloomRenderAttribs.pPostFXContext  = m_PostFXContext.get();
     BloomRenderAttribs.pBloomAttribs   = &m_ShaderSettings->BloomSettings;
@@ -1004,10 +1004,7 @@ void Tutorial27_PostProcessing::ComputeTemporalUpscaling()
 
 void Tutorial27_PostProcessing::UpdateSSRSourceColor(ITextureView* pSourceColorSRV)
 {
-    PostFXContext::TextureOperationAttribs CopyAttribs;
-    CopyAttribs.pDevice        = m_pDevice;
-    CopyAttribs.pDeviceContext = m_pImmediateContext;
-    m_PostFXContext->CopyTextureColor(CopyAttribs, pSourceColorSRV, m_Resources[RESOURCE_IDENTIFIER_SSR_SOURCE_COLOR].GetTextureRTV());
+    m_PostFXContext->CopyTextureColor(m_pImmediateContext, pSourceColorSRV, m_Resources[RESOURCE_IDENTIFIER_SSR_SOURCE_COLOR].GetTextureRTV());
 }
 
 void Tutorial27_PostProcessing::ComputeGammaCorrection(ITextureView* pFinalColorSRV)
@@ -1050,10 +1047,7 @@ void Tutorial27_PostProcessing::ComputeGammaCorrection(ITextureView* pFinalColor
     }
     else
     {
-        PostFXContext::TextureOperationAttribs CopyTextureAttribs;
-        CopyTextureAttribs.pDevice        = m_pDevice;
-        CopyTextureAttribs.pDeviceContext = m_pImmediateContext;
-        m_PostFXContext->CopyTextureColor(CopyTextureAttribs, pFinalColorSRV, pRTV);
+        m_PostFXContext->CopyTextureColor(m_pImmediateContext, pFinalColorSRV, pRTV);
     }
 }
 

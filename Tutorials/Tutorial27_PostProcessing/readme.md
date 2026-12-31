@@ -151,60 +151,54 @@ are interested in understanding why this is necessary.
 
 ### Computing SSR
 
-In this rendering pass, we compute the SSR. In this rendering pass, we calculate SSR (Screen Space Reflections) using the implementation
-from the DiligentFX module. I recommend familiarizing yourself with the
-[documentation](https://github.com/DiligentGraphics/DiligentFX/tree/master/PostProcess/ScreenSpaceReflection). Below is the СPU-side code
-necessary to initiate this rendering pass:
+The tutorial uses [Screen Space Reflections](https://github.com/DiligentGraphics/DiligentFX/tree/master/PostProcess/ScreenSpaceReflection)
+from DiligentFX. Create the shared post-processing context once during initialization. If the application uses a
+render state cache, set `PostFXCtxCI.pStateCache` once. SSR and the other effects use the device and cache
+from this context. The sample leaves the cache at its default of `nullptr`.
 
-```hlsl
-{
-    PostFXContext::FrameDesc FrameDesc;
-    FrameDesc.Width  = m_pSwapChain->GetDesc().Width;
-    FrameDesc.Height = m_pSwapChain->GetDesc().Height;
-    FrameDesc.Index  = m_CurrentFrameNumber;
-    m_PostFXContext->PrepareResources(FrameDesc);
-    m_ScreenSpaceReflection->PrepareResources(m_pDevice, m_PostFXContext.get());
-}
-
-{
-    PostFXContext::RenderAttributes PostFXAttibs;
-    PostFXAttibs.pDevice          = m_pDevice;
-    PostFXAttibs.pDeviceContext   = m_pImmediateContext;
-    PostFXAttibs.pCameraAttribsCB = m_Resources[RESOURCE_IDENTIFIER_CAMERA_CONSTANT_BUFFER].AsBuffer();
-    m_PostFXContext->Execute(PostFXAttibs);
-}
-
-{
-    const Uint32 PrevFrameIdx = (m_CurrentFrameNumber + 0x1) & 0x1;
-
-    ScreenSpaceReflection::RenderAttributes SSRRenderAttribs{};
-    SSRRenderAttribs.pDevice            = m_pDevice;
-    SSRRenderAttribs.pDeviceContext     = m_pImmediateContext;
-    SSRRenderAttribs.pPostFXContext     = m_PostFXContext.get();
-    SSRRenderAttribs.pColorBufferSRV    = m_Resources[RESOURCE_IDENTIFIER_RADIANCE0 + PrevFrameIdx].GetTextureSRV();
-    SSRRenderAttribs.pDepthBufferSRV    = m_GBuffer->GetBuffer(GBUFFER_RT_DEPTH)->GetDefaultView(TEXTURE_VIEW_DEPTH_STENCIL);
-    SSRRenderAttribs.pNormalBufferSRV   = m_GBuffer->GetBuffer(GBUFFER_RT_NORMAL)->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE);
-    SSRRenderAttribs.pMaterialBufferSRV = m_GBuffer->GetBuffer(GBUFFER_RT_MATERIAL_DATA)->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE);
-    SSRRenderAttribs.pMotionVectorsSRV  = m_GBuffer->GetBuffer(RESOURCE_IDENTIFIER_MOTION_VECTORS)->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE);
-    SSRRenderAttribs.pSSRAttribs        = &m_ShaderParams->SSRSettings;
-    SSRRenderAttribs.FeatureFlag        = ScreenSpaceReflection::FEATURE_PREVIOUS_FRAME;
-    m_ScreenSpaceReflection->Execute(SSRRenderAttribs);
-}
+```cpp
+PostFXContext::CreateInfo PostFXCtxCI;
+PostFXCtxCI.pDevice             = m_pDevice;
+PostFXCtxCI.EnableAsyncCreation = true;
+PostFXCtxCI.PackMatrixRowMajor  = true;
+m_PostFXContext                 = std::make_unique<PostFXContext>(PostFXCtxCI);
 ```
 
-There are three stages in the the code snippet above:
+Each frame, prepare the resources, compute the shared inputs, and then run SSR. This example requests only the
+inputs required by SSR. The full tutorial combines the requirements of all enabled effects.
 
-1) Resource preparation through the methods `PostFXContext::Prepare` and `ScreenSpaceReflection::Prepare`. At this stage, internal resources(such as constant buffers, textures, etc.) are created for each object, if they haven't been already.
-2) Calculating the shared data by calling the method `PostFXContext::Execute`. Here, we compute data shared by all post-effects, such as Blue Noise texture.
-3) Direct computation of SSR by calling `ScreenSpaceReflection::Execute`.
+```cpp
+m_PostFXContext->PrepareResources(m_PostFXFrameDesc, m_ShaderSettings->PostFXFeatureFlags,
+                                  ScreenSpaceReflection::GetRequiredResources(m_ShaderSettings->SSRFeatureFlags));
+m_ScreenSpaceReflection->PrepareResources(m_pImmediateContext, m_PostFXContext.get(),
+                                          m_ShaderSettings->SSRFeatureFlags);
 
-In the SSR computation stage, we pass the necessary data from our G-Buffer to the corresponding members of the
-`ScreenSpaceReflection::RenderAttributes` structure. In `ColorBufferSRV`, we pass the previously rendered frame that is yet to be
-processed through the tone mapping stage. Additionally, we pass the `ScreenSpaceReflection::FEATURE_PREVIOUS_FRAME` flag, thus telling
-the algorithm that we are using the previous frame as input. We input the previous frame into SSR to simplify the rendering pipeline, as it
-would otherwise require us to create separate render targets for the diffuse and specular components during lighting calculation. Additionally,
-it would necessitate an extra pass for combining `[SSR, SpecularRadiance, DiffuseRadiance]`. Also, using the previous frame as the input color buffer
-for SSR enables multiple bouncing.
+const Uint32 CurrFrameIdx = m_CurrentFrameNumber & 0x1;
+const Uint32 PrevFrameIdx = (m_CurrentFrameNumber + 1) & 0x1;
+
+PostFXContext::RenderAttributes PostFXAttribs;
+PostFXAttribs.pDeviceContext      = m_pImmediateContext;
+PostFXAttribs.pCameraAttribsCB    = m_Resources[RESOURCE_IDENTIFIER_CAMERA_CONSTANT_BUFFER].AsBuffer();
+PostFXAttribs.pCurrDepthBufferSRV = m_Resources[RESOURCE_IDENTIFIER_DEPTH0 + CurrFrameIdx].GetTextureSRV();
+PostFXAttribs.pPrevDepthBufferSRV = m_Resources[RESOURCE_IDENTIFIER_DEPTH0 + PrevFrameIdx].GetTextureSRV();
+PostFXAttribs.pMotionVectorsSRV   = m_GBuffer->GetBuffer(GBUFFER_RT_MOTION_VECTORS)->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE);
+m_PostFXContext->Execute(PostFXAttribs);
+
+ScreenSpaceReflection::RenderAttributes SSRRenderAttribs{};
+SSRRenderAttribs.pDeviceContext     = m_pImmediateContext;
+SSRRenderAttribs.pPostFXContext     = m_PostFXContext.get();
+SSRRenderAttribs.pColorBufferSRV    = m_Resources[RESOURCE_IDENTIFIER_SSR_SOURCE_COLOR].GetTextureSRV();
+SSRRenderAttribs.pDepthBufferSRV    = PostFXAttribs.pCurrDepthBufferSRV;
+SSRRenderAttribs.pNormalBufferSRV   = m_GBuffer->GetBuffer(GBUFFER_RT_NORMAL)->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE);
+SSRRenderAttribs.pMaterialBufferSRV = m_GBuffer->GetBuffer(GBUFFER_RT_MATERIAL_DATA)->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE);
+SSRRenderAttribs.pMotionVectorsSRV  = PostFXAttribs.pMotionVectorsSRV;
+SSRRenderAttribs.pSSRAttribs        = &m_ShaderSettings->SSRSettings;
+m_ScreenSpaceReflection->Execute(SSRRenderAttribs);
+```
+
+The tutorial enables `ScreenSpaceReflection::FEATURE_FLAG_PREVIOUS_FRAME` by default. It supplies the previous
+frame's color before tone mapping through `pColorBufferSRV`. This allows reflected light to contribute to later
+frames without an extra pass to combine diffuse lighting, specular lighting, and reflections.
 
 
 ### Computing Lighting
